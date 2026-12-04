@@ -20,7 +20,7 @@ import { Card, SectionHeader, EmptyState } from "../components/common/Card.jsx";
 import { Btn, IconBtn } from "../components/common/Button.jsx";
 import { Badge, StatusBadge, Pill } from "../components/common/Badge.jsx";
 import { Modal, ConfirmDialog } from "../components/common/Modal.jsx";
-import { TextArea, Field, Input, Select } from "../components/common/FormControls.jsx";
+import { TextArea, Field, Input, Select, ThemedFilterSelect } from "../components/common/FormControls.jsx";
 import { useAdmin } from "../store/useAdmin.js";
 import {
   fetchTicketsApi,
@@ -499,15 +499,12 @@ export default function TicketsPage() {
         {/* Client filter, Priority filter & Search input */}
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
           {/* Client filter */}
-          <select
+          <ThemedFilterSelect
+            ariaLabel="Filter support tickets by client"
             value={clientFilter}
             onChange={(e) => setClientFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border text-xs outline-none bg-white font-medium cursor-pointer"
-            style={{
-              borderColor: C.border,
-              color: C.text,
-              fontFamily: "Inter, sans-serif",
-            }}
+            menuAlign="right"
+            style={{ width: 180 }}
           >
             <option value="all">All Clients</option>
             {clientOptions.map((c) => (
@@ -515,24 +512,21 @@ export default function TicketsPage() {
                 {c}
               </option>
             ))}
-          </select>
+          </ThemedFilterSelect>
 
           {/* Priority filter */}
-          <select
+          <ThemedFilterSelect
+            ariaLabel="Filter support tickets by priority"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border text-xs outline-none bg-white font-medium cursor-pointer"
-            style={{
-              borderColor: C.border,
-              color: C.text,
-              fontFamily: "Inter, sans-serif",
-            }}
+            menuAlign="right"
+            style={{ width: 190 }}
           >
             <option value="all">All Priorities ({priorityCounts.all})</option>
             <option value="high">High Priority ({priorityCounts.high})</option>
             <option value="medium">Medium Priority ({priorityCounts.medium})</option>
             <option value="low">Low Priority ({priorityCounts.low})</option>
-          </select>
+          </ThemedFilterSelect>
 
           {/* Search box */}
           <div className="relative w-full sm:w-[200px]">

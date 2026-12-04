@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronRight, Plus, Upload, Users } from "lucide-react";
+import { ChevronRight, ListFilter, Plus, RotateCcw, Search, Upload, Users } from "lucide-react";
 import { StatusBadge } from "../components/common/Badge";
 import { Btn } from "../components/common/Button";
 import { Card } from "../components/common/Card";
-import { Field, Input, SearchBox, Select } from "../components/common/FormControls";
+import { Field, Input, Select, ThemedDatePicker, ThemedFilterSelect } from "../components/common/FormControls";
 import { EmptyState, SectionHeader } from "../components/common/Feedback";
 import { Modal } from "../components/common/Modal";
 import { PatientImportModal } from "../components/patients/PatientImportModal";
@@ -12,6 +12,17 @@ import { fetchDentalPayersApi } from "../services/payerService";
 import { byAppointment, createPatientApi, importPatientsApi } from "../services/patientService";
 import { useApp } from "../store/useApp";
 import { usePatients } from "../store/usePatients";
+
+const appointmentDateKey = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+};
 
 function PatientRow({ p, onSelect }) {
   return (
@@ -180,19 +191,56 @@ export default function PatientsPage() {
   usePatients();
 
   const [query, setQuery] = useState("");
+  const [appointmentDate, setAppointmentDate] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [payerFilter, setPayerFilter] = useState("all");
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [creatingPatient, setCreatingPatient] = useState(false);
 
-  const filtered = useMemo(
-    () =>
-      patients.filter(
-        (patient) =>
-          patient.clinicId === clinicId
-          && patient.name.toLowerCase().includes(query.toLowerCase())
-      ),
-    [patients, clinicId, query]
+  const clinicPatients = useMemo(
+    () => patients.filter((patient) => patient.clinicId === clinicId),
+    [patients, clinicId]
   );
+
+  const payerOptions = useMemo(
+    () => [...new Set(clinicPatients.map((patient) => patient.payer).filter(Boolean))]
+      .sort((first, second) => first.localeCompare(second)),
+    [clinicPatients]
+  );
+
+  const filtered = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return clinicPatients.filter((patient) => {
+      const searchableValues = [
+        patient.name,
+        patient.payer,
+        patient.subscriberId,
+        patient.groupNumber,
+        patient.dob,
+      ];
+      const matchesQuery = !normalizedQuery || searchableValues.some((value) =>
+        String(value || "").toLowerCase().includes(normalizedQuery)
+      );
+      const matchesAppointment = !appointmentDate
+        || appointmentDateKey(patient.appointment) === appointmentDate;
+      const matchesStatus = statusFilter === "all" || patient.status === statusFilter;
+      const matchesPayer = payerFilter === "all" || patient.payer === payerFilter;
+
+      return matchesQuery && matchesAppointment && matchesStatus && matchesPayer;
+    });
+  }, [clinicPatients, query, appointmentDate, statusFilter, payerFilter]);
+
+  const filtersActive = Boolean(
+    query.trim() || appointmentDate || statusFilter !== "all" || payerFilter !== "all"
+  );
+
+  const clearFilters = () => {
+    setQuery("");
+    setAppointmentDate("");
+    setStatusFilter("all");
+    setPayerFilter("all");
+  };
 
   async function addPatient(payload) {
     if (creatingPatient) return;
@@ -244,8 +292,91 @@ export default function PatientsPage() {
         }
       />
 
-      <div className="mb-4">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search patients..." />
+      <div className="mb-4 rounded-[14px] border border-brand-border bg-white p-3.5 shadow-card">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 font-sans text-[12.5px] font-bold text-brand-text">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-blueSoft text-brand-blue">
+              <ListFilter size={14} />
+            </span>
+            Filter patients
+          </div>
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border-0 bg-blueSoft2 px-2.5 py-1.5 font-sans text-[11px] font-semibold text-brand-blue transition-colors hover:bg-blueSoft"
+            >
+              <RotateCcw size={12} />
+              Clear filters
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-[minmax(230px,1.35fr)_minmax(170px,0.8fr)_minmax(180px,0.8fr)_minmax(190px,1fr)]">
+          <div className="min-w-0">
+            <label className="mb-1.5 block font-sans text-[10.5px] font-semibold uppercase tracking-[0.35px] text-textFaint">
+              Patient search
+            </label>
+            <div className="relative">
+              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-textFaint" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Name, payer or member ID..."
+                className="h-[38px] py-2 pl-9 text-[12.5px]"
+              />
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <label className="mb-1.5 block font-sans text-[10.5px] font-semibold uppercase tracking-[0.35px] text-textFaint">
+              Appointment date
+            </label>
+            <ThemedDatePicker
+              value={appointmentDate}
+              onChange={(event) => setAppointmentDate(event.target.value)}
+              ariaLabel="Filter by appointment date"
+            />
+          </div>
+
+          <div className="min-w-0">
+            <label className="mb-1.5 block font-sans text-[10.5px] font-semibold uppercase tracking-[0.35px] text-textFaint">
+              Verification status
+            </label>
+            <ThemedFilterSelect
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              ariaLabel="Filter patients by verification status"
+            >
+              <option value="all">All statuses</option>
+              <option value="not_verified">Not verified</option>
+              <option value="in_progress">In progress</option>
+              <option value="completed">Completed</option>
+              <option value="partial">Partial</option>
+              <option value="failed">Failed</option>
+            </ThemedFilterSelect>
+          </div>
+
+          <div className="min-w-0">
+            <label className="mb-1.5 block font-sans text-[10.5px] font-semibold uppercase tracking-[0.35px] text-textFaint">
+              Insurance payer
+            </label>
+            <ThemedFilterSelect
+              value={payerFilter}
+              onChange={(event) => setPayerFilter(event.target.value)}
+              ariaLabel="Filter patients by insurance payer"
+            >
+              <option value="all">All payers</option>
+              {payerOptions.map((payer) => (
+                <option key={payer} value={payer}>{payer}</option>
+              ))}
+            </ThemedFilterSelect>
+          </div>
+        </div>
+
+        <div className="mt-3 border-t border-brand-border pt-2.5 font-sans text-[11.5px] text-textFaint">
+          Showing <span className="font-semibold text-brand-text">{filtered.length}</span> of {clinicPatients.length} patients
+        </div>
       </div>
 
       <Card noPad className="overflow-hidden">
@@ -259,7 +390,7 @@ export default function PatientsPage() {
               <div />
             </div>
             {filtered.length === 0 && (
-              <EmptyState icon={Users} text="No patients match your search." />
+              <EmptyState icon={Users} text="No patients match the selected filters." />
             )}
             {filtered.map((patient) => (
               <PatientRow

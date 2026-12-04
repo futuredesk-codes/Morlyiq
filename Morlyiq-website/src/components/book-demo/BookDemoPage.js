@@ -1,45 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import LucideIcon from "@/components/LucideIcon";
+import ThemeSelect from "@/components/ThemeSelect";
 
 const benefits = [
   ["clock", "30-minute walkthrough", "Verification, claims and remittances, using your clinics and roles."],
   ["people", "Bring your team", "Owners, managers and billing leads are all welcome."],
-  ["support", "Already a customer?", <>Open a ticket from Support in your Client Panel, or email <a href="mailto:morlyiq@gmail.com">morlyiq@gmail.com</a>.</>],
+  ["support", "Already a customer?", <>Open a ticket from Support in your Client Panel, or email <a href="mailto:support@morlyiq.com">support@morlyiq.com</a>.</>],
 ];
 
 const clinicOptions = ["1", "2–5", "6–15", "16+"];
 const roleOptions = ["Owner", "Practice manager", "Billing", "Front desk", "Dentist", "Other"];
 
 function BenefitIcon({ type }) { return <LucideIcon name={type === "people" ? "users" : type === "support" ? "lifeBuoy" : "clock"} size={22}/>; }
-
-function ThemeSelect({ name, value, onChange, options, placeholder, invalid }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef(null);
-
-  useEffect(() => {
-    function close(event) {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
-
-  return (
-    <div className={`theme-select ${open ? "open" : ""} ${invalid ? "invalid" : ""}`} ref={rootRef}>
-      <input type="hidden" name={name} value={value} />
-      <button type="button" className="theme-select-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className={value ? "selected-value" : "placeholder"}>{value || placeholder}</span>
-        <LucideIcon name="chevronDown" size={20}/>
-      </button>
-      {open && <div className="theme-select-menu" role="listbox" aria-label={name}>
-        {options.map((option) => <button type="button" role="option" aria-selected={value === option} key={option} onClick={() => { onChange(option); setOpen(false); }}><span>{option}</span>{value === option && <i><LucideIcon name="check" size={14}/></i>}</button>)}
-      </div>}
-    </div>
-  );
-}
 
 export default function BookDemoPage() {
   const [sent, setSent] = useState(false);

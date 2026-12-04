@@ -203,13 +203,13 @@ export default function SettingsPage() {
             onChange={setLogFailedAuth}
             disabled
           />
-          <RowToggle
+          {/* <RowToggle
             label="Require SSO for external links where supported"
             desc="Block adding a client link with stored third-party credentials."
             on={requireSsoLinks}
             onChange={setRequireSsoLinks}
             disabled
-          />
+          /> */}
           <RowToggle
             label="Require MFA for all Super Admins"
             desc={mfaLoading ? "Loading security policyâ€¦" : "Enforce an emailed 6-digit verification code after password login for every Super Admin."}

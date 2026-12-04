@@ -1,26 +1,73 @@
-import Link from "next/link";
 import LucideIcon from "@/components/LucideIcon";
 
-const effectiveDate = "November 18, 2026";
+const linkPattern = /(https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,})/g;
 
-function LegalSection({ section, index }) {
+function LinkedLine({ text }) {
+  return text.split(linkPattern).map((part, index) => {
+    if (!part) return null;
+
+    if (part.startsWith("http://") || part.startsWith("https://")) {
+      const punctuation = part.match(/[.,;:!?)]*$/)?.[0] ?? "";
+      const url = punctuation ? part.slice(0, -punctuation.length) : part;
+      return (
+        <span key={`${part}-${index}`}>
+          <a href={url}>{url}</a>{punctuation}
+        </span>
+      );
+    }
+
+    if (part.includes("@")) {
+      return <a href={`mailto:${part}`} key={`${part}-${index}`}>{part}</a>;
+    }
+
+    return part;
+  });
+}
+
+function LinkedText({ text }) {
+  return text.split("\n").map((line, index) => (
+    <span key={`${line}-${index}`}>
+      {index > 0 && <br />}
+      <LinkedLine text={line} />
+    </span>
+  ));
+}
+
+function LegalBlock({ block }) {
+  if (block.type === "subheading") {
+    return <h3>{block.text}</h3>;
+  }
+
+  if (block.type === "list") {
+    return (
+      <ul>
+        {block.items.map((item) => (
+          <li key={item}>
+            <LucideIcon name="check" size={14} />
+            <span><LinkedText text={item} /></span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return <p><LinkedText text={block.text} /></p>;
+}
+
+function LegalSection({ section }) {
   return (
     <section className="legal-section" id={section.id}>
-      <span className="legal-section-number">{String(index + 1).padStart(2, "0")}</span>
-      <div>
-        <h2>{section.title}</h2>
-        {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-        {section.bullets && (
-          <ul>
-            {section.bullets.map((item) => <li key={item}><LucideIcon name="check" size={14} /><span>{item}</span></li>)}
-          </ul>
-        )}
-      </div>
+      <h2>{section.title}</h2>
+      {section.blocks.map((block, index) => (
+        <LegalBlock block={block} key={`${block.type}-${block.text ?? block.items?.[0]}-${index}`} />
+      ))}
     </section>
   );
 }
 
-export default function LegalDocumentPage({ eyebrow, title, intro, icon, sections }) {
+export default function LegalDocumentPage({ document, icon }) {
+  const { title, organization, effectiveDate, lastUpdated, website, email, sections, copyright } = document;
+
   return (
     <main className="legal-page">
       <section className="legal-hero">
@@ -28,12 +75,15 @@ export default function LegalDocumentPage({ eyebrow, title, intro, icon, section
         <span className="legal-glow legal-glow-right" />
         <div className="section-inner legal-hero-inner">
           <div className="legal-hero-copy">
-            <span className="legal-label">{eyebrow}</span>
+            <span className="legal-label">{organization}</span>
             <h1>{title}</h1>
-            <p>{intro}</p>
             <div className="legal-meta">
-              <span><LucideIcon name="clock" size={16} /> Effective {effectiveDate}</span>
-              <span><LucideIcon name="fileCheck" size={16} /> Version 1.0</span>
+              <span><LucideIcon name="clock" size={16} /> Effective Date: {effectiveDate}</span>
+              <span><LucideIcon name="calendar" size={16} /> Last Updated: {lastUpdated}</span>
+            </div>
+            <div className="legal-policy-contact">
+              <a href={website}>Website: {website}</a>
+              <a href={`mailto:${email}`}>Email: {email}</a>
             </div>
           </div>
           <div className="legal-hero-visual" aria-hidden="true">
@@ -42,7 +92,7 @@ export default function LegalDocumentPage({ eyebrow, title, intro, icon, section
             <div className="legal-document-card">
               <span><LucideIcon name={icon} size={40} /></span>
               <i /><i /><i /><i />
-              <b>MorlyIQ</b>
+              <b>{organization}</b>
             </div>
           </div>
         </div>
@@ -51,31 +101,18 @@ export default function LegalDocumentPage({ eyebrow, title, intro, icon, section
       <section className="legal-content-section">
         <div className="section-inner legal-content-layout">
           <aside className="legal-toc">
-            <span>ON THIS PAGE</span>
+            <span>CONTENTS</span>
             <nav aria-label={`${title} sections`}>
-              {sections.map((section, index) => (
-                <a href={`#${section.id}`} key={section.id}><b>{String(index + 1).padStart(2, "0")}</b>{section.title}</a>
+              {sections.map((section) => (
+                <a href={`#${section.id}`} key={section.id}>{section.title}</a>
               ))}
             </nav>
           </aside>
 
           <article className="legal-document">
-            <div className="legal-summary">
-              <span><LucideIcon name={icon} size={24} /></span>
-              <p>This document applies to MorlyIQ website visitors, account holders and authorized users. Your order form or subscription agreement may include additional terms.</p>
-            </div>
-            {sections.map((section, index) => <LegalSection section={section} index={index} key={section.id} />)}
+            {sections.map((section) => <LegalSection section={section} key={section.id} />)}
+            <p className="legal-copyright">{copyright}</p>
           </article>
-        </div>
-      </section>
-
-      <section className="legal-help-section">
-        <div className="section-inner legal-help-inner">
-          <div><span>QUESTIONS?</span><h2>Talk to the MorlyIQ team.</h2><p>Contact us if you need help understanding these terms or how information is handled.</p></div>
-          <div className="legal-help-actions">
-            <a className="button button-white" href="mailto:morlyiq@gmail.com">morlyiq@gmail.com</a>
-            <Link className="button button-outline-light" href="/security">View security</Link>
-          </div>
         </div>
       </section>
     </main>

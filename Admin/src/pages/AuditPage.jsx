@@ -3,7 +3,7 @@ import { RefreshCw, ScrollText } from "lucide-react";
 import { C } from "../constants/theme.js";
 import { Card, SectionHeader, EmptyState } from "../components/common/Card.jsx";
 import { Badge, Pill } from "../components/common/Badge.jsx";
-import { SearchBox, Select } from "../components/common/FormControls.jsx";
+import { SearchBox, ThemedFilterSelect } from "../components/common/FormControls.jsx";
 import { Btn } from "../components/common/Button.jsx";
 import { useAdmin } from "../store/useAdmin.js";
 import { fetchAuditLogsApi } from "../services/auditService.js";
@@ -74,14 +74,14 @@ export default function AuditPage() {
             <Pill key={level} text={level} active={levelFilter === level} onClick={() => chooseLevel(level)} />
           ))}
         </div>
-        <Select value={clientFilter} onChange={(event) => { setClientFilter(event.target.value); setPage(1); }} style={{ width: 210 }}>
+        <ThemedFilterSelect ariaLabel="Filter audit logs by client" value={clientFilter} onChange={(event) => { setClientFilter(event.target.value); setPage(1); }} style={{ width: 210 }}>
           <option value="all">All clients</option>
           {filterOptions.clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-        </Select>
-        <Select value={actorFilter} onChange={(event) => { setActorFilter(event.target.value); setPage(1); }} style={{ width: 230 }}>
+        </ThemedFilterSelect>
+        <ThemedFilterSelect ariaLabel="Filter audit logs by actor" value={actorFilter} onChange={(event) => { setActorFilter(event.target.value); setPage(1); }} style={{ width: 230 }}>
           <option value="all">All actors</option>
           {filterOptions.actors.map((actor) => <option key={actor.id} value={actor.id}>{actor.name} · {actor.role}</option>)}
-        </Select>
+        </ThemedFilterSelect>
       </div>
 
       <Card noPad className="overflow-x-auto">

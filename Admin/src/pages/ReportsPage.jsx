@@ -5,7 +5,7 @@ import { canAdminDo, LEAD_STATUSES } from "../constants/navigation.js";
 import { Card, SectionHeader } from "../components/common/Card.jsx";
 import { Btn } from "../components/common/Button.jsx";
 import { StatusBadge } from "../components/common/Badge.jsx";
-import { Select } from "../components/common/FormControls.jsx";
+import { ThemedFilterSelect } from "../components/common/FormControls.jsx";
 import { useAdmin } from "../store/useAdmin.js";
 import { fetchReportOverviewApi } from "../services/reportService.js";
 
@@ -105,7 +105,8 @@ export default function ReportsPage() {
       />
 
       <div className="flex gap-2.5 mb-4 flex-wrap items-center">
-        <Select
+        <ThemedFilterSelect
+          ariaLabel="Filter reports by client"
           value={clientFilter}
           onChange={(e) => setClientFilter(e.target.value)}
           style={{ width: 220 }}
@@ -116,8 +117,9 @@ export default function ReportsPage() {
               {client.name}
             </option>
           ))}
-        </Select>
-        <Select
+        </ThemedFilterSelect>
+        <ThemedFilterSelect
+          ariaLabel="Filter reports by date range"
           value={range}
           onChange={(e) => setRange(e.target.value)}
           style={{ width: 160 }}
@@ -126,7 +128,7 @@ export default function ReportsPage() {
           <option value="30d">Last 30 days</option>
           <option value="90d">Last 90 days</option>
           <option value="all">All time</option>
-        </Select>
+        </ThemedFilterSelect>
         <Btn
           variant="outline"
           icon={Download}

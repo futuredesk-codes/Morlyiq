@@ -1,14 +1,14 @@
 import LegalDocumentPage from "@/components/legal/LegalDocumentPage";
-import { privacySections } from "@/components/legal/legalData";
+import { privacyPolicy } from "@/components/legal/legalData";
 import { createPageMetadata } from "@/lib/metadata";
 
 export const metadata = createPageMetadata({
   title: "Privacy Policy",
-  description: "Learn what information MorlyIQ collects, why it is used, when it is shared and the choices available to website and platform users.",
+  description: "This Privacy Policy explains how we collect, use, store, disclose and protect personal information when you visit our website, register for an account, subscribe to our services or communicate with us.",
   path: "/privacy-policy",
-  keywords: ["MorlyIQ privacy", "dental software privacy policy", "patient data privacy"],
+  keywords: ["MORLYIQ Privacy Policy"],
 });
 
 export default function PrivacyRoute() {
-  return <LegalDocumentPage eyebrow="PRIVACY" title="Privacy Policy" intro="This policy describes how MorlyIQ handles information across our public website, account onboarding and dental operations platform." icon="shieldCheck" sections={privacySections} />;
+  return <LegalDocumentPage document={privacyPolicy} icon="shieldCheck" />;
 }

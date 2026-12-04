@@ -1,5 +1,5 @@
-import React from "react";
-import { Search } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import { C } from "../../constants/theme.js";
 
 export const inputStyle = {
@@ -33,6 +33,104 @@ export function Select({ children, style, className = "", ...props }) {
     >
       {children}
     </select>
+  );
+}
+
+export function ThemedFilterSelect({
+  children,
+  value,
+  onChange,
+  style,
+  className = "",
+  ariaLabel = "Filter options",
+  menuAlign = "left",
+  disabled = false,
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const options = React.Children.toArray(children).filter(
+    (child) => React.isValidElement(child) && child.type === "option"
+  );
+  const selected = options.find((option) => option.props.value === value) || options[0];
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
+
+  const selectOption = (nextValue) => {
+    onChange?.({
+      target: { value: nextValue },
+      currentTarget: { value: nextValue },
+    });
+    setOpen(false);
+  };
+
+  return (
+    <div ref={rootRef} className={`relative shrink-0 ${className}`} style={style}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => !disabled && setOpen((current) => !current)}
+        className={`flex h-[34px] w-full items-center justify-between gap-2 rounded-[9px] border bg-white px-3 text-left font-sans text-[12px] font-semibold outline-none transition-all focus-visible:ring-2 focus-visible:ring-brand-blueSoft disabled:cursor-not-allowed disabled:opacity-60 ${
+          open
+            ? "border-brand-blue text-brand-text shadow-[0_0_0_3px_rgba(47,111,237,0.10)]"
+            : "border-brand-border text-brand-text hover:border-brand-borderStrong hover:bg-blueSoft2/40"
+        }`}
+      >
+        <span className="min-w-0 truncate">{selected?.props.children || "Select"}</span>
+        <ChevronDown
+          size={14}
+          className={`shrink-0 text-textMute transition-transform duration-200 ${open ? "rotate-180 text-brand-blue" : ""}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className={`absolute top-[calc(100%+7px)] z-50 max-h-[260px] w-max min-w-full max-w-[min(320px,calc(100vw-32px))] overflow-y-auto rounded-[12px] border border-brand-border bg-white p-1.5 shadow-[0_16px_38px_rgba(8,44,107,0.18)] no-scrollbar ${
+            menuAlign === "right" ? "right-0" : "left-0"
+          }`}
+        >
+          {options.map((option) => {
+            const optionValue = option.props.value;
+            const isSelected = optionValue === value;
+            return (
+              <button
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                key={option.key || optionValue}
+                onClick={() => selectOption(optionValue)}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[8px] border-0 px-3 py-2.5 text-left font-sans text-[12px] transition-colors ${
+                  isSelected
+                    ? "bg-blueSoft font-semibold text-brand-blue"
+                    : "bg-transparent font-medium text-textMute hover:bg-blueSoft2 hover:text-brand-text"
+                }`}
+              >
+                <span className="truncate">{option.props.children}</span>
+                {isSelected && <Check size={14} strokeWidth={2.5} className="shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

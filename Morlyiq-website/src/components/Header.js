@@ -11,6 +11,7 @@ const links = [
   ["Pricing", "/pricing"],
   ["Roles", "/roles"],
   ["Security", "/security"],
+  ["Careers", "/careers"],
   ["Get started", "/get-started"],
 ];
 
@@ -20,10 +21,11 @@ export default function Header() {
   const closeMobileNav = () => mobileNavRef.current?.removeAttribute("open");
 
   return (
+    <div className="site-header-bar">
     <header className="site-header">
       <Link className="brand" href="/" aria-label="MorlyIQ home">
-        <span className="brand-mark"><Image src="/morlyiq-logo.png" alt="" fill sizes="44px" priority /></span>
-        <span><strong>MorlyIQ</strong><small>SMARTER DENTAL OPERATIONS</small></span>
+        <span className="brand-mark"><Image src="/Morlyiq_logo1.png" alt="" fill sizes="48px" priority /></span>
+        <span><strong>MorlyIQ</strong><small>DENTAL PRACTICE INTELLIGENCE</small></span>
       </Link>
       <nav className="main-nav" aria-label="Main navigation">
         {links.map(([label, href]) => {
@@ -65,5 +67,6 @@ export default function Header() {
         </details>
       </div>
     </header>
+    </div>
   );
 }

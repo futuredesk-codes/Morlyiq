@@ -11,6 +11,8 @@ const routes = [
   ["/book-demo", "monthly", 0.7],
   ["/terms-and-conditions", "yearly", 0.5],
   ["/privacy-policy", "yearly", 0.5],
+  ["/refund-policy", "yearly", 0.5],
+  ["/cancellation-policy", "yearly", 0.5],
 ];
 
 export default function sitemap() {

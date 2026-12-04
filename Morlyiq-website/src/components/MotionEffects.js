@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { gsap } from "gsap";
 
 const revealSelector = [
-  "main > section",
+  "main > section:not(.legal-content-section)",
   "main > div > section",
   ".signin-showcase-content",
   ".signin-form-wrap",
@@ -28,7 +28,7 @@ const staggerSelector = [
   ".book-demo-benefits > article",
   ".pricing-grid > article",
   ".pricing-benefits-grid > article",
-  ".legal-section",
+  ".careers-perks-grid > article",
 ].join(",");
 
 const glowSelector = [
@@ -47,6 +47,7 @@ const glowSelector = [
   ".role-rules-glow",
   ".pricing-glow",
   ".pricing-benefits-glow",
+  ".careers-glow",
   ".legal-glow",
 ].join(",");
 
@@ -86,19 +87,34 @@ const heroParallaxSelector = [
   ".get-started-hero .get-started-stair",
   ".book-demo-section .book-demo-form-wrap",
   ".pricing-hero .pricing-preview",
+  ".careers-hero .careers-snapshot",
   ".legal-hero .legal-hero-visual",
 ].join(",");
+
+function clearRevealStyles(elements) {
+  elements.forEach((element) => {
+    element.style.removeProperty("opacity");
+    element.style.removeProperty("transform");
+  });
+}
 
 export default function MotionEffects() {
   const pathname = usePathname();
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (reduceMotion) return undefined;
+    const revealElements = [...document.querySelectorAll(revealSelector)];
+
+    if (reduceMotion) {
+      clearRevealStyles(revealElements);
+      revealElements.forEach((element) => {
+        clearRevealStyles([...element.querySelectorAll(staggerSelector)]);
+      });
+      return undefined;
+    }
 
     const cleanup = [];
     document.documentElement.classList.add("gsap-ready");
-    const revealElements = [...document.querySelectorAll(revealSelector)];
 
     revealElements.forEach((element) => {
       const cards = [...element.querySelectorAll(staggerSelector)];
@@ -139,6 +155,7 @@ export default function MotionEffects() {
         stopWatching();
         prepareSection.stop();
         prepareCards?.stop();
+        clearRevealStyles([element, ...cards]);
       });
     });
 
@@ -242,7 +259,7 @@ export default function MotionEffects() {
         });
       });
 
-      if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      if (window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 1025px)").matches) {
         gsap.utils.toArray(heroParallaxSelector).forEach((visual) => {
           const trigger = visual.closest("section") || visual;
           gsap.set(visual, {

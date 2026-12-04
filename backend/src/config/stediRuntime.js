@@ -32,19 +32,12 @@ export const getEraMode = () => normalizeMode(
 );
 
 export const getStediApiKey = (feature = "claims") => {
-  const mode = feature === "era" ? getEraMode() : getClaimsMode();
   const featureKeys = {
     claims: process.env.STEDI_CLAIMS_API_KEY,
     era: process.env.STEDI_ERA_API_KEY,
     eligibility: process.env.STEDI_ELIGIBILITY_API_KEY,
   };
-  const featureKey = featureKeys[feature];
-  const modeKey = mode === "production"
-    ? process.env.STEDI_PRODUCTION_API_KEY
-    : process.env.STEDI_TEST_API_KEY;
-  // Mode-specific keys take priority so both credentials can remain configured
-  // and deployment only needs to switch the mode variables.
-  return clean(modeKey || featureKey || process.env.STEDI_API_KEY);
+  return clean(featureKeys[feature]) || clean(process.env.STEDI_API_KEY);
 };
 
 export const assertStediRuntimeSafety = () => {
