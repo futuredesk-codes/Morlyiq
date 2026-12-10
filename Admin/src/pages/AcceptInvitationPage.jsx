@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { C } from "../constants/theme.js";
-import { LOGO_ICON } from "../constants/logo.js";
+import { LOGO_WORDMARK } from "../constants/logo.js";
 import { acceptAdminInvitation, fetchAdminInvitation } from "../services/authService.js";
 
 const inputStyle = {
@@ -66,16 +66,15 @@ export default function AcceptInvitationPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8" style={{ background: C.bg, fontFamily: "Inter, sans-serif" }}>
+    <div className="app-min-viewport-height standalone-page-safe-bottom flex items-center justify-center px-4 py-8" style={{ background: C.bg, fontFamily: "Inter, sans-serif" }}>
       <div className="w-full max-w-[500px]">
-        <div className="flex items-center justify-center gap-2.5 mb-5">
-          <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center p-1.5 shadow-sm">
-            <img src={LOGO_ICON} alt="MorlyIQ" className="w-full h-full object-contain" />
-          </div>
-          <div>
-            <div className="text-lg font-extrabold" style={{ color: C.text }}>MorlyIQ</div>
-            <div className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: C.textMute }}>Admin Console</div>
-          </div>
+        <div className="mb-5 flex flex-col items-center justify-center gap-1.5">
+          <img
+            src={LOGO_WORDMARK}
+            alt="MorlyIQ Dental Practice Intelligence"
+            className="h-auto w-[210px] max-w-[72vw] object-contain"
+          />
+          <div className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: C.textMute }}>Admin Console</div>
         </div>
 
         <main className="bg-white rounded-2xl border shadow-sm overflow-hidden" style={{ borderColor: C.border }}>

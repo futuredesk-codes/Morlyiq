@@ -17,19 +17,19 @@ export function AppLayout() {
 
   return (
     <div
-      className="h-screen max-h-screen w-full flex flex-row overflow-hidden font-sans select-none"
+      className="app-viewport-height w-full flex flex-row overflow-hidden font-sans select-none"
       style={{ background: C.bg }}
     >
       {/* Sidebar Navigation - Fixed & Non-Scrolling with page */}
       <Sidebar />
 
       {/* Main Content Column - Header is Fixed, only <main> scrolls */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen max-h-screen overflow-hidden">
+      <div className="app-viewport-height flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Topbar Header */}
         <Topbar title={title} />
 
         {/* Scrollable Page Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-[26px] overflow-y-auto min-h-0 select-text">
+        <main className="app-content-scroll flex-1 p-4 sm:p-6 lg:p-[26px] overflow-y-auto min-h-0 select-text">
           <Outlet />
         </main>
       </div>

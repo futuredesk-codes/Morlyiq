@@ -45,14 +45,14 @@ export function Sidebar() {
       {/* Mobile Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-navy/60 z-40 lg:hidden backdrop-blur-sm transition-opacity"
+          className="app-viewport-height fixed inset-0 bg-navy/60 z-40 lg:hidden backdrop-blur-sm transition-opacity"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Main Sidebar Element */}
       <aside
-        className={`fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 bg-navy h-screen max-h-screen flex flex-col shrink-0 transition-all duration-300 ease-in-out shadow-2xl lg:shadow-none ${
+        className={`app-viewport-height mobile-drawer-safe-bottom fixed lg:sticky lg:top-0 inset-y-0 left-0 z-50 bg-navy flex flex-col shrink-0 transition-all duration-300 ease-in-out shadow-2xl lg:shadow-none ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${
           sidebarCollapsed
@@ -114,7 +114,7 @@ export function Sidebar() {
         </div>
 
         {/* Navigation Sections */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar py-1">
+        <div className="drawer-scroll-region flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar py-1">
           {visibleSections.map((sec) => (
             <div
               key={sec.section}

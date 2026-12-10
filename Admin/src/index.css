@@ -59,3 +59,66 @@ input:focus, select:focus, textarea:focus {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Mobile browser chrome changes the visible viewport while scrolling. Keep
+   fixed app surfaces inside the currently visible area, with a 100vh fallback. */
+.app-viewport-height {
+  height: 100vh;
+  max-height: 100vh;
+}
+
+.app-min-viewport-height {
+  min-height: 100vh;
+}
+
+.app-modal-panel {
+  max-height: 88vh;
+}
+
+.drawer-scroll-region {
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-content-scroll,
+.standalone-page-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@supports (height: 100dvh) {
+  .app-viewport-height {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+
+  .app-min-viewport-height {
+    min-height: 100dvh;
+  }
+
+  .app-modal-panel {
+    max-height: 88dvh;
+  }
+}
+
+@media (max-width: 1023px) {
+  .mobile-drawer-safe-bottom {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .app-content-scroll {
+    padding-bottom: calc(40px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(40px + env(safe-area-inset-bottom));
+  }
+
+  .standalone-page-scroll,
+  .standalone-page-safe-bottom {
+    padding-bottom: calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-modal-safe-bottom {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}

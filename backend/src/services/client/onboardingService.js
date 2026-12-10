@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { Client } from "../../models/Client.js";
 import { ClientInvitation } from "../../models/client/ClientInvitation.js";
+import { Coupon } from "../../models/admin/Coupon.js";
 import { stripeId } from "../billing/stripeService.js";
 
 export const INVITATION_DAYS = 7;
@@ -55,6 +56,15 @@ export async function markCheckoutPaid(session) {
     invitation.expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   }
   await invitation.save();
+
+  const redemption = await ClientInvitation.findOneAndUpdate(
+    { _id: invitation._id, couponId: { $ne: null }, couponRedemptionCounted: false },
+    { $set: { couponRedemptionCounted: true } },
+    { returnDocument: "before" }
+  ).select("couponId").lean();
+  if (redemption?.couponId) {
+    await Coupon.updateOne({ _id: redemption.couponId }, { $inc: { redemptions: 1 } });
+  }
 
   await Client.updateOne(
     { _id: invitation.clientId },

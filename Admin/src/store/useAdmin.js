@@ -290,7 +290,7 @@ export function useAdmin() {
 
     return {
       tickets: safeTickets.filter((t) => t.status === "open").length,
-      billing: safeInvoices.filter((i) => i.status === "overdue" || i.status === "failed").length,
+      billing: safeInvoices.filter((i) => ["open", "uncollectible", "overdue", "failed"].includes(i.status)).length,
       insurers: safeInsurers.filter((i) => i.status === "error").length,
       leads: safeLeads.filter((l) => l.status === "Open" || l.status === "Follow-up").length,
     };

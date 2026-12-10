@@ -4,7 +4,6 @@ import {
   seedPlans,
   seedCoupons,
   seedFeatureCatalogue,
-  seedInvoices,
 } from "../../data/mockData.js";
 
 const initialState = {
@@ -16,7 +15,7 @@ const initialState = {
   catalogue: typeof seedFeatureCatalogue === "function" ? seedFeatureCatalogue() : seedFeatureCatalogue,
   insurers: [],
   cdt: [],
-  invoices: typeof seedInvoices === "function" ? seedInvoices() : seedInvoices,
+  invoices: [],
   announcements: [],
   leads: [],
   links: [],

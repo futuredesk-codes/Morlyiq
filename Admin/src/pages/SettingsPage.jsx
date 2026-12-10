@@ -69,6 +69,8 @@ export default function SettingsPage() {
     setRequireMfa(Boolean(settings.security?.requireMfaForSuperAdmins));
     setMaintenance(Boolean(settings.maintenanceMode));
     setAllowSignups(settings.allowSignups !== false);
+    setAutoSuspend(settings.billing?.autoSuspendOnFailedPayment !== false);
+    setLogFailedAuth(settings.security?.logFailedAuthorizationAttempts !== false);
     setSupportEmail(settings.supportEmail || "");
     setTrialLength(settings.trialLengthDays ?? 14);
   }
@@ -118,7 +120,15 @@ export default function SettingsPage() {
     if (!settingsReady || settingsSaving) return;
     setSettingsSaving(true);
     try {
-      const settings = await updatePlatformSettingsApi({ supportEmail: supportEmail.trim(), trialLengthDays: trialLength, verificationProvider: "stedi", maintenanceMode: maintenance, allowSignups });
+      const settings = await updatePlatformSettingsApi({
+        supportEmail: supportEmail.trim(),
+        trialLengthDays: trialLength,
+        verificationProvider: "stedi",
+        maintenanceMode: maintenance,
+        allowSignups,
+        autoSuspendOnFailedPayment: autoSuspend,
+        logFailedAuthorizationAttempts: logFailedAuth,
+      });
       applySettings(settings);
       push("Platform settings saved");
     } catch (error) { push(error.message, "danger"); }
@@ -201,7 +211,7 @@ export default function SettingsPage() {
             desc="Record every denied request — tenant mismatch, disabled feature or missing permission."
             on={logFailedAuth}
             onChange={setLogFailedAuth}
-            disabled
+            disabled={!settingsReady || settingsSaving}
           />
           {/* <RowToggle
             label="Require SSO for external links where supported"
@@ -251,10 +261,10 @@ export default function SettingsPage() {
             />
             <RowToggle
               label="Auto-suspend on failed payment"
-              desc="Suspend a client automatically after 3 failed payment retries."
+              desc="Suspend a client automatically after Stripe reports 3 failed payment attempts."
               on={autoSuspend}
               onChange={setAutoSuspend}
-              disabled
+              disabled={!settingsReady || settingsSaving}
             />
           </div>
         </Card>

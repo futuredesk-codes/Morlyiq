@@ -54,7 +54,9 @@ const claimProviderResponse = (clinic) => ({
   taxIdType: clinic.claimProvider?.taxIdType || "EIN",
   employerId: clinic.claimProvider?.employerId || "",
   contactType: clinic.claimProvider?.contactType || "organization",
-  contactOrganizationName: clinic.claimProvider?.contactOrganizationName || clinic.claimProvider?.organizationName || clinic.name,
+  contactOrganizationName: clinic.claimProvider?.taxIdType === "SSN"
+    ? clinic.claimProvider?.contactOrganizationName || clinic.name
+    : clinic.claimProvider?.organizationName || clinic.name,
   phoneNumber: clinic.claimProvider?.phoneNumber || "",
   submitterId: clinic.claimProvider?.submitterId || "",
   address1: clinic.claimProvider?.address1 || "",
@@ -93,16 +95,22 @@ export const listClinics = async (req, res) => {
   ok(res, "Clinics loaded", await accessibleClinics(req.user));
 };
 
-// POST /api/client-panel/clinics — Owner only. Unlimited for now (plans are not built yet);
-// set ENFORCE_CLINIC_QUOTA=true in .env to enforce the clinic limit (Client.clinics) set in the Admin console.
+// POST /api/client-panel/clinics — Owner only. The Admin-configured Client.clinics
+// allowance is always enforced against the tenant's actual Clinic records.
 export const createClinic = async (req, res) => {
   if (!isOwner(req.user)) return fail(res, 403, "Only an Owner can add clinics");
   const tenant = req.user.tenantId;
   const name = String(req.body.name || "").trim();
   if (!name) return invalid(res, [{ field: "name", message: "Clinic name is required" }]);
   const existing = await Clinic.find({ tenantId: tenant._id });
-  if (process.env.ENFORCE_CLINIC_QUOTA === "true" && existing.length >= tenant.clinics) {
-    return fail(res, 403, `Your plan allows ${tenant.clinics} clinic${tenant.clinics === 1 ? "" : "s"}. Contact support to add more.`, { code: "PLAN_LIMIT_REACHED" });
+  const clinicLimit = Math.max(1, Number(tenant.clinics) || 1);
+  if (existing.length >= clinicLimit) {
+    return fail(
+      res,
+      403,
+      `Clinic limit reached (${existing.length}/${clinicLimit}). Contact support to increase your clinic allowance.`,
+      { code: "CLINIC_LIMIT_REACHED" }
+    );
   }
   const next = Math.max(0, ...existing.map((c) => Number(c.clinicId.replace(/\D/g, "")) || 0)) + 1;
   await Clinic.create({
@@ -168,7 +176,9 @@ export const updateClaimProvider = async (req, res) => {
     taxIdType,
     employerId: digits(req.body.employerId),
     contactType: "organization",
-    contactOrganizationName: clean(req.body.contactOrganizationName || req.body.organizationName),
+    contactOrganizationName: taxIdType === "SSN"
+      ? clean(req.body.contactOrganizationName || clinic.name)
+      : organizationName,
     phoneNumber: digits(req.body.phoneNumber),
     submitterId: clean(req.body.submitterId),
     address1: clean(req.body.address1),
@@ -187,7 +197,6 @@ export const updateClaimProvider = async (req, res) => {
   if (!["EIN", "SSN"].includes(provider.taxIdType)) errors.push({ field: "taxIdType", message: "Tax ID type must be EIN or SSN" });
   if (!/^\d{9}$/.test(provider.employerId)) errors.push({ field: "employerId", message: `${provider.taxIdType === "SSN" ? "SSN" : "EIN"} must contain exactly 9 digits` });
   if (provider.taxIdType === "SSN" && !provider.providerLastName) errors.push({ field: "organizationName", message: "Enter the individual provider's full name when using SSN" });
-  if (!provider.contactOrganizationName) errors.push({ field: "contactOrganizationName", message: "Contact organization name is required" });
   if (!/^[2-9]\d{2}[2-9]\d{6}$/.test(provider.phoneNumber)) {
     errors.push({ field: "phoneNumber", message: "Enter a valid 10-digit US/Canada phone number; area code and exchange cannot begin with 0 or 1" });
   }

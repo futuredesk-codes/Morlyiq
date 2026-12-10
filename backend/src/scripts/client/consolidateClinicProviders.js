@@ -23,7 +23,9 @@ for (const clinic of records) {
     taxIdType: currentProvider.taxIdType || "EIN",
     employerId: currentProvider.employerId || "",
     contactType: currentProvider.contactType || "organization",
-    contactOrganizationName: currentProvider.contactOrganizationName || currentProvider.organizationName || clinic.name || "",
+    contactOrganizationName: currentProvider.taxIdType === "SSN"
+      ? currentProvider.contactOrganizationName || clinic.name || ""
+      : currentProvider.organizationName || clinic.name || "",
     phoneNumber: currentProvider.phoneNumber || "",
     submitterId: currentProvider.submitterId || "",
     address1: currentProvider.address1 || clinic.address || "",

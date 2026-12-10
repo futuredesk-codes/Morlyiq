@@ -7,6 +7,8 @@ const couponSchema = new mongoose.Schema(
     redemptions: { type: Number, default: 0, min: 0 },
     expiresAt: { type: Date, required: true },
     active: { type: Boolean, default: true },
+    stripeCouponId: { type: String, default: "", trim: true },
+    stripeFingerprint: { type: String, default: "", trim: true },
   },
   { timestamps: true }
 );

@@ -67,6 +67,14 @@ const clientSchema = new mongoose.Schema(
       stripeCheckoutSessionId: { type: String, default: "", select: false },
       stripeSubscriptionId: { type: String, default: "", select: false },
       paidAt: { type: Date, default: null },
+      failedPaymentAttempts: { type: Number, default: 0, min: 0 },
+      lastFailedPaymentAt: { type: Date, default: null },
+      autoSuspendedAt: { type: Date, default: null },
+      suspensionReason: {
+        type: String,
+        enum: ["", "payment_failures"],
+        default: "",
+      },
     },
   },
   {

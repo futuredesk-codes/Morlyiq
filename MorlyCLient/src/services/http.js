@@ -24,6 +24,11 @@ export class ApiError extends Error {
 // The login is no longer valid (signed out elsewhere, expired, account disabled)
 const SESSION_CODES = ["SESSION_EXPIRED", "INVALID_TOKEN", "UNAUTHENTICATED", "ACCOUNT_UNAVAILABLE"];
 
+const FRIENDLY_ERROR_MESSAGES = {
+  CLINIC_SETUP_REQUIRED: "Create your first clinic to continue.",
+  CLINIC_REQUIRED: "Select a clinic to continue. If you do not have one yet, create a clinic first.",
+};
+
 /**
  * @param {string} path   e.g. "/patients" (relative to /api/client-panel)
  * @param {object} opts   method, body, clinicId (sent as X-Clinic-Id), token (override), auth (default true),
@@ -51,7 +56,7 @@ export async function api(path, { method = "GET", body, clinicId, token, auth = 
     window.dispatchEvent(new CustomEvent("morlyiq:maintenance", { detail: payload.data }));
   }
   if (!res.ok || payload.success === false) {
-    const err = new ApiError(payload.message || `Request failed (${res.status})`, {
+    const err = new ApiError(FRIENDLY_ERROR_MESSAGES[payload.code] || payload.message || `Request failed (${res.status})`, {
       status: res.status,
       code: payload.code || "ERROR",
       errors: payload.errors || null,

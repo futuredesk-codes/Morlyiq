@@ -27,6 +27,10 @@ export const updateCoupon = async (req, res) => {
     }
     changes.expiresAt = expiresAt;
   }
+  if (changes.pct !== undefined || changes.expiresAt !== undefined) {
+    changes.stripeCouponId = "";
+    changes.stripeFingerprint = "";
+  }
   const coupon = await Coupon.findByIdAndUpdate(req.params.id, changes, { new: true, runValidators: true });
   if (!coupon) return res.status(404).json({ success: false, code: "COUPON_NOT_FOUND", message: "Coupon not found" });
   return res.status(200).json({ success: true, message: "Coupon updated", data: coupon });

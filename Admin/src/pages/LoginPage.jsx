@@ -184,8 +184,8 @@ export default function LoginPage() {
 
   return (
     <div
-      className="h-screen min-h-screen overflow-x-hidden overflow-y-auto flex flex-col md:flex-row font-sans"
-      style={{ background: C.bg, height: "100dvh", WebkitOverflowScrolling: "touch" }}
+      className="app-viewport-height standalone-page-scroll overflow-x-hidden overflow-y-auto flex flex-col md:flex-row font-sans"
+      style={{ background: C.bg, WebkitOverflowScrolling: "touch" }}
     >
       {/* Brand panel */}
       <div

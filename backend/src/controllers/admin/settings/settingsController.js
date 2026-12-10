@@ -9,13 +9,18 @@ const responseData = (settings) => ({
   ...publicPlatformSettings(settings),
   security: {
     requireMfaForSuperAdmins: Boolean(settings.security?.requireMfaForSuperAdmins),
+    logFailedAuthorizationAttempts: settings.security?.logFailedAuthorizationAttempts !== false,
+  },
+  billing: {
+    autoSuspendOnFailedPayment: settings.billing?.autoSuspendOnFailedPayment !== false,
+    failedPaymentThreshold: settings.billing?.failedPaymentThreshold ?? 3,
   },
   updatedAt: settings.updatedAt,
 });
 
 export const updateSettings = async (req, res) => {
   const body = req.body || {};
-  const allowed = ["supportEmail", "trialLengthDays", "verificationProvider", "maintenanceMode", "allowSignups"];
+  const allowed = ["supportEmail", "trialLengthDays", "verificationProvider", "maintenanceMode", "allowSignups", "autoSuspendOnFailedPayment", "logFailedAuthorizationAttempts"];
   if (!Object.keys(body).length || Object.keys(body).some((key) => !allowed.includes(key))) {
     return res.status(422).json({ success: false, message: "Provide supported platform settings only" });
   }
@@ -36,6 +41,18 @@ export const updateSettings = async (req, res) => {
     if (body[key] === undefined) continue;
     if (typeof body[key] !== "boolean") return res.status(422).json({ success: false, message: `${key} must be true or false` });
     changes[key] = body[key];
+  }
+  if (body.autoSuspendOnFailedPayment !== undefined) {
+    if (typeof body.autoSuspendOnFailedPayment !== "boolean") {
+      return res.status(422).json({ success: false, message: "autoSuspendOnFailedPayment must be true or false" });
+    }
+    changes["billing.autoSuspendOnFailedPayment"] = body.autoSuspendOnFailedPayment;
+  }
+  if (body.logFailedAuthorizationAttempts !== undefined) {
+    if (typeof body.logFailedAuthorizationAttempts !== "boolean") {
+      return res.status(422).json({ success: false, message: "logFailedAuthorizationAttempts must be true or false" });
+    }
+    changes["security.logFailedAuthorizationAttempts"] = body.logFailedAuthorizationAttempts;
   }
   if (body.verificationProvider !== undefined && body.verificationProvider !== "stedi") {
     return res.status(422).json({ success: false, message: "Stedi is the currently supported verification provider" });

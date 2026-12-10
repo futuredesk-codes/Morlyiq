@@ -68,8 +68,14 @@ export const accessibleClinics = async (user) => {
  */
 export const scopeClinic = async (req, res, next) => {
   const clinicId = req.headers["x-clinic-id"] || req.query.clinicId;
-  if (!clinicId) return fail(res, 400, "X-Clinic-Id header is required", { code: "CLINIC_REQUIRED" });
-  const tenantId = req.user.tenantId._id;
+  const tenantId = req.user.tenantId?._id || req.user.tenantId;
+  if (!clinicId) {
+    const hasClinic = await Clinic.exists({ tenantId });
+    if (!hasClinic) {
+      return fail(res, 400, "Create your first clinic to continue.", { code: "CLINIC_SETUP_REQUIRED" });
+    }
+    return fail(res, 400, "Select a clinic to continue.", { code: "CLINIC_REQUIRED" });
+  }
   const exists = await Clinic.exists({ tenantId, clinicId });
   const role = exists ? roleForClinic(req.user, clinicId) : null;
   if (!role) return fail(res, 403, "You do not have access to this clinic", { code: "NO_CLINIC_ACCESS" });

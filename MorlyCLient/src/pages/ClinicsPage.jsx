@@ -34,12 +34,15 @@ const formatTaxId = (value, type) => {
 };
 
 export default function ClinicsPage() {
-  const { clinics, clinicId, setClinics, role, push, currentUser } = useApp();
+  const { clinics, clinicId, setClinics, role, push, currentUser, tenant } = useApp();
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [stediBusy, setStediBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const allowed = canDo(["Owner", "Manager"], role);
+  const clinicLimit = Math.max(1, Number(tenant?.clinics) || 1);
+  const clinicLimitReached = clinics.length >= clinicLimit;
+  const canAddClinic = Boolean(currentUser?.isOwner) && role === "Owner";
 
   async function save(c) {
     setSaving(true);
@@ -116,6 +119,11 @@ export default function ClinicsPage() {
   }
 
   async function add(c) {
+    if (clinicLimitReached) {
+      push(`Clinic limit reached (${clinics.length}/${clinicLimit}). Contact support to increase your allowance.`, "warn");
+      setAdding(false);
+      return;
+    }
     try {
       setClinics(await createClinicApi(c));
       push(`${c.name} added`);
@@ -129,17 +137,27 @@ export default function ClinicsPage() {
     <div>
       <SectionHeader
         title="Clinics"
-        subtitle="Multi-clinic locations under this account"
+        subtitle={`${clinics.length} of ${clinicLimit} clinic${clinicLimit === 1 ? "" : "s"} used`}
         action={
-          allowed ? (
-            <Btn icon={Plus} onClick={() => setAdding(true)}>
+          canAddClinic ? (
+            <Btn
+              icon={Plus}
+              disabled={clinicLimitReached}
+              title={clinicLimitReached ? `Clinic limit reached (${clinics.length}/${clinicLimit})` : "Add clinic"}
+              onClick={() => setAdding(true)}
+            >
               Add clinic
             </Btn>
           ) : (
-            <LockedNote text="Owner / Manager only" />
+            <LockedNote text="Owner only" />
           )
         }
       />
+      {clinicLimitReached && (
+        <div role="alert" className="mb-4 rounded-[11px] border border-amber-200 bg-amber-50 px-4 py-3 font-sans text-[12.5px] text-amber-800">
+          Clinic limit reached ({clinics.length}/{clinicLimit}). Contact support to increase your clinic allowance.
+        </div>
+      )}
       {clinics.length === 0 && (
         <EmptyState icon={Building} text="No clinics yet — use Add clinic to create your first location." />
       )}
@@ -261,9 +279,25 @@ export default function ClinicsPage() {
                   <option value="CA">Canada</option>
                 </Select>
               </Field>
-              <Field label="Contact organization name" required className="sm:col-span-2">
-                <Input value={editing.claimProvider?.contactOrganizationName || ""} onChange={(e) => setEditing({ ...editing, claimProvider: { ...editing.claimProvider, contactOrganizationName: e.target.value } })} />
-              </Field>
+              {editing.claimProvider?.taxIdType === "SSN" && (
+                <Field
+                  label="Contact organization / practice name"
+                  required
+                  hint="Sent to Stedi as the organization responsible for this individual provider."
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    value={editing.claimProvider?.contactOrganizationName || editing.name || ""}
+                    onChange={(e) => setEditing({
+                      ...editing,
+                      claimProvider: {
+                        ...editing.claimProvider,
+                        contactOrganizationName: e.target.value,
+                      },
+                    })}
+                  />
+                </Field>
+              )}
               <Field label="Enrollment contact email" required hint="Used for enrollment status communication.">
                 <Input type="email" value={editing.claimProvider?.enrollmentContactEmail || ""} onChange={(e) => setEditing({ ...editing, claimProvider: { ...editing.claimProvider, enrollmentContactEmail: e.target.value } })} />
               </Field>

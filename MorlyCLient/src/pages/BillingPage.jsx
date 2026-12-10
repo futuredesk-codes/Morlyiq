@@ -38,7 +38,7 @@ const billingCadence = (period) => {
 };
 
 export default function BillingPage() {
-  const { clinicId, invoices: dummyInvoices, push } = useApp();
+  const { push } = useApp();
   const [subscription, setSubscription] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -48,7 +48,7 @@ export default function BillingPage() {
     let active = true;
     setLoading(true);
     setError("");
-    fetchSubscriptionApi(clinicId)
+    fetchSubscriptionApi()
       .then((data) => active && setSubscription(data))
       .catch((requestError) => {
         if (!active) return;
@@ -57,7 +57,7 @@ export default function BillingPage() {
       })
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [clinicId, push]);
+  }, [push]);
 
   const renewalLabel = useMemo(() => {
     const value = subscription?.renewal?.date;
@@ -68,16 +68,14 @@ export default function BillingPage() {
     return `${subscription.renewal.estimated ? "estimated renewal" : "renews"} ${formatted}`;
   }, [subscription]);
 
-  const displayedInvoices = subscription?.invoices?.length
-    ? subscription.invoices
-    : (dummyInvoices || []);
+  const displayedInvoices = subscription?.invoices || [];
 
   const invoicePeriod = (invoice) => {
-    if (!invoice.periodStart || !invoice.periodEnd) return invoice.period || "â€”";
+    if (!invoice.periodStart || !invoice.periodEnd) return invoice.period || "—";
     const start = new Date(invoice.periodStart);
     const end = new Date(invoice.periodEnd);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return invoice.period || "â€”";
-    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} â€“ ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return invoice.period || "—";
+    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
   };
 
   function downloadInvoice(invoice) {
@@ -86,7 +84,7 @@ export default function BillingPage() {
       window.open(target, "_blank", "noopener,noreferrer");
       return;
     }
-    push(`${invoice.id}.pdf downloaded`);
+    push("A PDF is not available for this invoice yet.", "warn");
   }
 
   return (
@@ -161,6 +159,11 @@ export default function BillingPage() {
                 </div>
               </div>
             ))}
+            {!loading && !error && displayedInvoices.length === 0 && (
+              <div className="px-4 py-8 text-center font-sans text-[13px] text-textMute">
+                No invoices have been generated for this account yet.
+              </div>
+            )}
           </div>
         </div>
       </Card>

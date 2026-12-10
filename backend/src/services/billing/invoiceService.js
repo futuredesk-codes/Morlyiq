@@ -57,6 +57,9 @@ export const invoiceForClient = (invoice) => ({
   amount: Number(invoice.total || 0) / 100,
   amountPaid: Number(invoice.amountPaid || 0) / 100,
   amountDue: Number(invoice.amountDue || 0) / 100,
+  amountRemaining: Number(invoice.amountRemaining || 0) / 100,
+  attemptCount: Number(invoice.attemptCount || 0),
+  nextPaymentAttempt: invoice.nextPaymentAttempt,
   hostedInvoiceUrl: invoice.hostedInvoiceUrl || "",
   invoicePdf: invoice.invoicePdf || "",
   billingReason: invoice.billingReason || "",
@@ -88,6 +91,9 @@ export async function upsertStripeInvoice(invoice, { clientId = "" } = {}) {
         total: Number(invoice.total || 0),
         amountPaid: Number(invoice.amount_paid || 0),
         amountDue: Number(invoice.amount_due || 0),
+        amountRemaining: Number(invoice.amount_remaining || 0),
+        attemptCount: Math.max(Math.trunc(Number(invoice.attempt_count) || 0), 0),
+        nextPaymentAttempt: stripeDate(invoice.next_payment_attempt),
         hostedInvoiceUrl: invoice.hosted_invoice_url || "",
         invoicePdf: invoice.invoice_pdf || "",
         billingReason: invoice.billing_reason || "",
@@ -118,4 +124,38 @@ export async function syncCheckoutInvoice(stripe, session, clientId = "") {
   if (!invoice) return null;
   if (typeof invoice === "string") invoice = await stripe.invoices.retrieve(invoice);
   return upsertStripeInvoice(invoice, { clientId });
+}
+
+export async function syncClientInvoices(stripe, { clientId, customerId, limit = 24 } = {}) {
+  if (!stripe || !clientId || !customerId) return [];
+  const page = await stripe.invoices.list({
+    customer: customerId,
+    limit: Math.min(Math.max(Number(limit) || 24, 1), 100),
+  });
+  const invoices = Array.isArray(page?.data) ? page.data : [];
+  await Promise.all(invoices.map((invoice) => upsertStripeInvoice(invoice, { clientId })));
+  return invoices;
+}
+
+export async function syncAllStripeInvoices(stripe, { limit = 500 } = {}) {
+  const maximum = Math.min(Math.max(Number(limit) || 500, 1), 1000);
+  let startingAfter;
+  let seen = 0;
+  let synced = 0;
+
+  while (seen < maximum) {
+    const page = await stripe.invoices.list({
+      limit: Math.min(100, maximum - seen),
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    const invoices = Array.isArray(page?.data) ? page.data : [];
+    if (!invoices.length) break;
+    const rows = await Promise.all(invoices.map((invoice) => upsertStripeInvoice(invoice)));
+    seen += invoices.length;
+    synced += rows.filter(Boolean).length;
+    startingAfter = invoices.at(-1)?.id;
+    if (!page.has_more || !startingAfter) break;
+  }
+
+  return { seen, synced, skipped: seen - synced };
 }

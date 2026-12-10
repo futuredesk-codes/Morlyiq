@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { CheckCircle2, CreditCard, Download, Eye, EyeOff, FileText, Lock, ShieldCheck } from "lucide-react";
-import { LOGO_ICON } from "../constants/theme";
+import { CheckCircle2, ChevronDown, CreditCard, Download, Eye, EyeOff, FileText, Lock, ShieldCheck, Tag, X } from "lucide-react";
+import { LOGO_WORDMARK } from "../constants/theme";
 import {
   confirmOnboardingPaymentApi,
   createOnboardingPasswordApi,
   getOnboardingApi,
   startOnboardingCheckoutApi,
+  validateOnboardingCouponApi,
 } from "../services/onboardingService";
 
 const money = (amount, currency) => new Intl.NumberFormat("en-US", {
@@ -38,7 +39,6 @@ export default function OnboardingPage() {
   const [searchParams] = useSearchParams();
   const checkoutResult = searchParams.get("checkout");
   const sessionId = searchParams.get("session_id");
-  const booted = useRef(false);
   const [details, setDetails] = useState(null);
   const [loading, setLoading] = useState(true);
   const [redirecting, setRedirecting] = useState(false);
@@ -49,12 +49,16 @@ export default function OnboardingPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [completed, setCompleted] = useState(null);
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [couponExpanded, setCouponExpanded] = useState(false);
 
   async function openCheckout() {
     setError("");
     setRedirecting(true);
     try {
-      const result = await startOnboardingCheckoutApi(token);
+      const result = await startOnboardingCheckoutApi(token, appliedCoupon?.code || "");
       if (result.paid) {
         setDetails(await getOnboardingApi(token));
         setRedirecting(false);
@@ -68,9 +72,28 @@ export default function OnboardingPage() {
     }
   }
 
+  async function applyCoupon() {
+    const code = couponCode.trim().toUpperCase();
+    if (!code) {
+      setError("Enter a coupon code");
+      return;
+    }
+    setError("");
+    setApplyingCoupon(true);
+    try {
+      const coupon = await validateOnboardingCouponApi(token, code);
+      setCouponCode(coupon.code);
+      setAppliedCoupon(coupon);
+      setCouponExpanded(true);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setError(err.message);
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
+
   useEffect(() => {
-    if (booted.current) return;
-    booted.current = true;
     let active = true;
     (async () => {
       try {
@@ -81,9 +104,6 @@ export default function OnboardingPage() {
         if (!active) return;
         setDetails(data);
         setLoading(false);
-        if (data.requiresPayment && checkoutResult !== "cancelled") {
-          await openCheckout();
-        }
       } catch (err) {
         if (active) {
           setError(err.message);
@@ -115,10 +135,11 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen bg-[#F4F7FD] font-sans flex flex-col">
-      <header className="h-[68px] bg-white border-b border-brand-border flex items-center px-5 sm:px-8">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-[9px] bg-navy p-1"><img src={LOGO_ICON} alt="MorlyIQ" className="w-full h-full object-contain" /></div>
-          <div><div className="font-extrabold text-[16px] text-navy">MorlyIQ</div><div className="text-[9.5px] text-textMute uppercase tracking-[0.5px]">Client onboarding</div></div>
+      <header className="min-h-[68px] bg-white border-b border-brand-border flex items-center px-4 py-3 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <img src={LOGO_WORDMARK} alt="MorlyIQ Dental Practice Intelligence" className="h-auto w-[180px] max-w-[62vw] object-contain object-left sm:w-[220px]" />
+          <div className="hidden h-8 w-px bg-brand-border sm:block" aria-hidden="true" />
+          <div className="hidden whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.5px] text-textMute sm:block">Client onboarding</div>
         </div>
       </header>
 
@@ -148,7 +169,11 @@ export default function OnboardingPage() {
 
               <div className="rounded-[11px] bg-blueSoft2 border border-brand-border p-4 mb-5 flex items-center justify-between gap-4">
                 <div><div className="text-[11px] uppercase font-bold text-textMute">Selected plan</div><div className="text-[14px] font-bold text-brand-text mt-1">{details.plan.name}</div><div className="text-[11.5px] text-textMute mt-0.5">Billed every {details.plan.period}</div></div>
-                <div className="text-right"><div className="text-[20px] font-extrabold text-navy">{money(details.plan.price, details.plan.currency)}</div><div className="text-[10.5px] text-textFaint">per billing period</div></div>
+                <div className="text-right">
+                  {appliedCoupon && <div className="text-[11px] text-textFaint line-through">{money(details.plan.price, details.plan.currency)}</div>}
+                  <div className="text-[20px] font-extrabold text-navy">{money(appliedCoupon?.discountedPrice ?? details.plan.price, details.plan.currency)}</div>
+                  <div className="text-[10.5px] text-textFaint">{appliedCoupon ? "first billing period" : "per billing period"}</div>
+                </div>
               </div>
 
               {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-[9px] py-2.5 px-3 text-[12px] text-red-700 mb-4">{error}</div>}
@@ -156,6 +181,52 @@ export default function OnboardingPage() {
               {details.requiresPayment ? (
                 <div>
                   {checkoutResult === "cancelled" && <div className="bg-warnSoft rounded-[9px] p-3 text-[12px] text-brand-warn mb-4">Checkout was cancelled. No payment was taken.</div>}
+                  <div className="mb-4">
+                    {!appliedCoupon && (
+                      <button
+                        type="button"
+                        aria-expanded={couponExpanded}
+                        aria-controls="coupon-entry"
+                        onClick={() => { setCouponExpanded((value) => !value); setError(""); }}
+                        className="flex w-full items-center justify-between rounded-[9px] border border-brand-border bg-white px-3.5 py-2.5 font-sans text-[12px] font-bold text-navy transition-colors hover:border-brand-blue hover:bg-blueSoft2"
+                      >
+                        <span className="flex items-center gap-2"><Tag size={14} /> Apply coupon code</span>
+                        <ChevronDown size={15} className={`transition-transform duration-200 ${couponExpanded ? "rotate-180" : ""}`} />
+                      </button>
+                    )}
+                    <div className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${couponExpanded || appliedCoupon ? "mt-2 grid-rows-[1fr] opacity-100" : "mt-0 grid-rows-[0fr] opacity-0"}`}>
+                      <div id="coupon-entry" className="overflow-hidden">
+                        <div className="rounded-[10px] border border-brand-border bg-slate-50 p-3.5">
+                    {appliedCoupon ? (
+                      <div className="flex items-center justify-between gap-3 rounded-[9px] border border-green-200 bg-green-50 px-3 py-2.5 text-green-800">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Tag size={15} className="shrink-0" />
+                          <div className="min-w-0 text-[12px]"><span className="font-bold">{appliedCoupon.code}</span> · {appliedCoupon.pct}% off the first invoice</div>
+                        </div>
+                        <button type="button" aria-label="Remove coupon" onClick={() => { setAppliedCoupon(null); setCouponCode(""); setCouponExpanded(true); setError(""); }} className="shrink-0 border-0 bg-transparent p-1 text-green-800">
+                          <X size={15} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <input
+                          id="coupon-code"
+                          value={couponCode}
+                          onChange={(event) => { setCouponCode(event.target.value.toUpperCase()); setError(""); }}
+                          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyCoupon(); } }}
+                          placeholder="Enter coupon code"
+                          autoComplete="off"
+                          className="min-w-0 flex-1 rounded-[9px] border border-brand-border bg-white px-3 py-2.5 text-[12.5px] font-semibold uppercase text-brand-text outline-none focus:border-brand-blue focus:ring-2 focus:ring-blueSoft"
+                        />
+                        <button type="button" disabled={applyingCoupon || !couponCode.trim()} onClick={applyCoupon} className="rounded-[9px] border border-navy bg-white px-4 text-[12px] font-bold text-navy disabled:cursor-not-allowed disabled:opacity-50">
+                          {applyingCoupon ? "Applying…" : "Apply"}
+                        </button>
+                      </div>
+                    )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                   <button onClick={openCheckout} className="w-full flex items-center justify-center gap-2 bg-navy text-white rounded-[9px] py-3 px-4 text-[14px] font-bold border-0">
                     <CreditCard size={17} /> Continue to Stripe test checkout
                   </button>

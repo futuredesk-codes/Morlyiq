@@ -59,6 +59,60 @@ input:focus, select:focus, textarea:focus {
   scrollbar-width: none;
 }
 
+/* Mobile browser chrome changes the visible viewport while scrolling. Keep
+   fixed app surfaces inside the currently visible area, with a 100vh fallback. */
+.app-viewport-height {
+  height: 100vh;
+  max-height: 100vh;
+}
+
+.app-min-viewport-height {
+  min-height: 100vh;
+}
+
+.drawer-scroll-region {
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@supports (height: 100dvh) {
+  .app-viewport-height {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+
+  .app-min-viewport-height {
+    min-height: 100dvh;
+  }
+}
+
+@media (max-width: 1023px) {
+  .mobile-drawer-safe-bottom {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Desktop pages scroll inside the content column so the sidebar and topbar
+   remain anchored to the viewport on long tables and reports. */
+@media (min-width: 1024px) {
+  .desktop-app-viewport-height {
+    height: 100vh;
+    min-height: 0;
+    max-height: 100vh;
+    overflow: hidden;
+  }
+}
+
+@supports (height: 100dvh) {
+  @media (min-width: 1024px) {
+    .desktop-app-viewport-height {
+      height: 100dvh;
+      max-height: 100dvh;
+    }
+  }
+}
+
 /* Reports cards use a denser breakpoint because the app shell/sidebar reduces
    the effective content viewport on laptops. */
 .reports-analytics-grid {

@@ -350,7 +350,11 @@ const performSync = async (clinic) => {
     taxIdType: clean(clinic.claimProvider?.taxIdType || "EIN").toUpperCase(),
     employerId: digits(clinic.claimProvider?.employerId),
     contactType: clean(clinic.claimProvider?.contactType || "organization").toLowerCase(),
-    contactOrganizationName: clean(clinic.claimProvider?.contactOrganizationName || clinic.claimProvider?.organizationName || clinic.name),
+    contactOrganizationName: clean(
+      clinic.claimProvider?.taxIdType === "SSN"
+        ? clinic.claimProvider?.contactOrganizationName || clinic.name
+        : clinic.claimProvider?.organizationName || clinic.name
+    ),
     phoneNumber: digits(clinic.claimProvider?.phoneNumber),
     address1: clean(clinic.claimProvider?.address1),
     address2: clean(clinic.claimProvider?.address2),

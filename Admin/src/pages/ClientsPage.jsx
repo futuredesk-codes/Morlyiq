@@ -16,7 +16,12 @@ import {
   SearchBox,
 } from "../components/common/FormControls.jsx";
 import { useAdmin } from "../store/useAdmin.js";
-import { createClientApi, fetchClientsApi, updateClientApi } from "../services/clientService.js";
+import {
+  createClientApi,
+  fetchClientsApi,
+  resendClientInvitationApi,
+  updateClientApi,
+} from "../services/clientService.js";
 import { fetchPlansApi } from "../services/planService.js";
 import { fetchPlatformSettingsApi } from "../services/settingsService.js";
 
@@ -102,7 +107,6 @@ export default function ClientsPage() {
     try {
       const updated = await updateClientApi(draft.id, {
         name: draft.name,
-        planId: draft.planId,
         clinics: draft.clinics,
       });
       setClients((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -140,7 +144,7 @@ export default function ClientsPage() {
       const created = await createClientApi(newClient);
       setClients((prev) => [created, ...prev]);
       logAudit("Client invited", `${created.name} · ${created.email}`, "info", created.name);
-      setInviteResult({ practiceName: created.name, email: created.email, ...(created.invitation || {}) });
+      setInviteResult({ mode: "created", practiceName: created.name, email: created.email, ...(created.invitation || {}) });
       push(
         created.invitation?.emailSent ? `Invitation sent to ${created.email}` : "Client created; copy the invitation link to continue",
         created.invitation?.emailSent ? "success" : "warn"
@@ -148,6 +152,28 @@ export default function ClientsPage() {
       setCreating(false);
     } catch (error) {
       push(`Could not create client: ${error.message}`, "danger");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resendInvitation(client) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const result = await resendClientInvitationApi(client.id);
+      setInviteResult({
+        mode: "resent",
+        practiceName: result.practiceName || client.name,
+        email: result.email || client.email,
+        ...(result.invitation || {}),
+      });
+      push(
+        result.invitation?.emailSent ? `Invitation resent to ${result.email || client.email}` : "New invitation link created; copy it to the owner",
+        result.invitation?.emailSent ? "success" : "warn"
+      );
+    } catch (error) {
+      push(`Could not resend invitation: ${error.message}`, "danger");
     } finally {
       setSaving(false);
     }
@@ -245,7 +271,7 @@ export default function ClientsPage() {
               >
                 <div style={{ fontWeight: 600, color: C.navy }}>{c.name}</div>
                 <div style={{ fontSize: 11.5, color: C.textFaint }}>
-                  {c.email || `Joined ${c.joined}`} · {c.clinics} clinic(s)
+                  {c.email || `Joined ${c.joined}`} · {c.clinicCount} clinic(s)
                 </div>
               </button>
             </div>
@@ -270,6 +296,13 @@ export default function ClientsPage() {
               )}
             </div>
             <div className="flex items-center gap-1">
+              {c.status === "invited" && (
+                <IconBtn
+                  icon={Mail}
+                  title="Resend invitation"
+                  onClick={() => resendInvitation(c)}
+                />
+              )}
               <IconBtn
                 icon={Pencil}
                 title="Edit"
@@ -469,21 +502,10 @@ export default function ClientsPage() {
               }
             />
           </Field>
-          <Field label="Plan">
-            <Select
-              value={editing.planId}
-              onChange={(e) =>
-                setEditing({ ...editing, planId: e.target.value })
-              }
-            >
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Number of clinics">
+          <Field
+            label="Clinic allowance"
+            hint="Configured clinic allowance. Actual clinic locations are counted automatically in the client list."
+          >
             <Input
               type="number"
               min={1}
@@ -508,7 +530,7 @@ export default function ClientsPage() {
 
       {inviteResult && (
         <Modal
-          title="Client invitation created"
+          title={inviteResult.mode === "resent" ? "Client invitation refreshed" : "Client invitation created"}
           onClose={() => setInviteResult(null)}
           width={560}
           footer={<Btn onClick={() => setInviteResult(null)}>Done</Btn>}
@@ -526,7 +548,7 @@ export default function ClientsPage() {
               </div>
             </div>
           </div>
-          <Field label="Development invitation link">
+          <Field label="Secure invitation link">
             <div className="flex gap-2">
               <Input readOnly value={inviteResult.onboardingUrl || ""} onFocus={(event) => event.target.select()} />
               <Btn

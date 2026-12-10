@@ -61,3 +61,17 @@ export const authorizeRoles = (...roles) => (req, res, next) =>
   roles.includes(req.clinicRole)
     ? next()
     : fail(res, 403, `Role "${req.clinicRole}" is not allowed to perform this action at this clinic`, { code: "ROLE_NOT_ALLOWED" });
+
+/** Restricts practice-wide routes that do not belong to one clinic, such as billing. */
+export const authorizeAccountRoles = (...roles) => (req, res, next) => {
+  const memberships = Array.isArray(req.user?.memberships) ? req.user.memberships : [];
+  const accountRole = memberships.find(
+    (membership) => membership.active !== false && membership.clinicId === "*" && roles.includes(membership.role)
+  )?.role || memberships.find(
+    (membership) => membership.active !== false && roles.includes(membership.role)
+  )?.role;
+
+  return accountRole
+    ? next()
+    : fail(res, 403, "Your role is not allowed to view practice billing", { code: "ROLE_NOT_ALLOWED" });
+};

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
-import { LOGO_ICON } from "../constants/theme";
+import { LOGO_ICON, LOGO_WORDMARK } from "../constants/theme";
 import { useApp } from "../store/useApp";
 import { loginApi, mfaVerifyApi, mfaResendApi, forgotPasswordApi, resetPasswordApi } from "../services/authService";
 
@@ -182,22 +182,12 @@ export default function LoginPage() {
 
       <div className="flex-1 flex items-center justify-center p-5 sm:p-8">
         <div className="w-full max-w-[380px]">
-          <div className="lg:hidden flex items-center gap-2.5 mb-6">
-            <div className="w-9 h-9 rounded-[9px] bg-navy flex items-center justify-center shrink-0 p-1">
-              <img
-                src={LOGO_ICON}
-                alt="MorlyIQ"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div>
-              <div className="font-extrabold text-[16px] text-navy tracking-[0.2px]">
-                MorlyIQ
-              </div>
-              <div className="font-medium text-[10px] text-textMute uppercase tracking-[0.4px]">
-                Smarter Dental Operations
-              </div>
-            </div>
+          <div className="mb-6 flex lg:hidden">
+            <img
+              src={LOGO_WORDMARK}
+              alt="MorlyIQ Dental Practice Intelligence"
+              className="h-auto w-[210px] max-w-[72vw] object-contain object-left"
+            />
           </div>
 
           <div className="mb-7">

@@ -1,4 +1,4 @@
-import { LOGO_ICON } from "./logo";
+import { LOGO_ICON, LOGO_WORDMARK } from "./logo";
 
 export const C = {
   navy: "#0B3B8C",
@@ -36,4 +36,4 @@ export const inputStyle = {
   background: "#fff",
 };
 
-export { LOGO_ICON };
+export { LOGO_ICON, LOGO_WORDMARK };

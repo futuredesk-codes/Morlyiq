@@ -7,6 +7,7 @@ const toClient = (client) => ({
   id: client._id || client.id,
   joined: client.createdAt ? String(client.createdAt).slice(0, 10) : "—",
   clinics: Number(client.clinics ?? 1),
+  clinicCount: Number(client.clinicCount ?? 0),
   mrr: Number(client.mrr ?? 0),
   users: Number(client.users ?? 0),
   verifications: Number(client.verifications ?? 0),
@@ -41,6 +42,9 @@ export const fetchClientsApi = () => request("").then((rows) => rows.map(toClien
 
 export const createClientApi = (client) =>
   request("", { method: "POST", body: JSON.stringify(client) }).then(toClient);
+
+export const resendClientInvitationApi = (id) =>
+  request(`/${id}/resend-invitation`, { method: "POST" });
 
 export const updateClientApi = (id, changes) =>
   request(`/${id}`, { method: "PATCH", body: JSON.stringify(changes) }).then(toClient);

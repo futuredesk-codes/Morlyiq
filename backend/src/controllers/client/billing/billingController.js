@@ -1,7 +1,9 @@
 import { Plan } from "../../../models/admin/Plan.js";
+import { Client } from "../../../models/Client.js";
 import { BillingInvoice } from "../../../models/client/BillingInvoice.js";
 import { ok, fail } from "../../../utils/client/apiResponse.js";
-import { invoiceForClient } from "../../../services/billing/invoiceService.js";
+import { invoiceForClient, syncClientInvoices } from "../../../services/billing/invoiceService.js";
+import { getStripe } from "../../../services/billing/stripeService.js";
 
 const nextCycleDate = (anchorValue, period) => {
   const match = String(period || "").trim().match(/^(\d+)\s+(day|month|year)s?$/i);
@@ -24,6 +26,24 @@ const nextCycleDate = (anchorValue, period) => {
 // GET /api/client-panel/billing/subscription
 export const getSubscription = async (req, res) => {
   const client = req.user.tenantId;
+  const billingClient = await Client.findById(client._id)
+    .select("+billing.stripeCustomerId")
+    .lean();
+
+  // Stripe is the source of truth. Signed webhooks also maintain this cache;
+  // if Stripe is temporarily unavailable, the last synced invoices remain usable.
+  if (billingClient?.billing?.stripeCustomerId) {
+    try {
+      await syncClientInvoices(getStripe(), {
+        clientId: String(client._id),
+        customerId: billingClient.billing.stripeCustomerId,
+        limit: 24,
+      });
+    } catch {
+      // Continue with the tenant-scoped database snapshot below.
+    }
+  }
+
   const [plan, invoices] = await Promise.all([
     Plan.findOne({ key: client.planId }).lean(),
     BillingInvoice.find({ tenantId: client._id })

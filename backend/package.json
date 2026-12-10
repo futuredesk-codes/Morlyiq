@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test:leads": "node --test test/adminLeadWorkflow.test.js",
+    "test:stripe-config": "node --test test/stripeOnboardingConfig.test.js",
     "seed:admin": "node src/scripts/admin/seedSuperAdmin.js",
     "seed:admin-roles": "node src/scripts/admin/seedRoles.js",
     "seed:admin-features": "node src/scripts/admin/seedFeatures.js",

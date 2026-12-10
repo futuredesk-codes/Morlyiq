@@ -18,7 +18,7 @@ export const NAV_SECTIONS = [
   ] },
   { section: "Growth", items: [{ key: "leads", path: "/leads", label: "Leads & Calling", icon: PhoneCall }] },
   { section: "Verification data", items: [
-    { key: "insurers", path: "/insurers", label: "Insurers / Clearinghouse", icon: ShieldCheck },
+    { key: "insurers", path: "/insurers", label: "Insurance Payers", icon: ShieldCheck },
     { key: "cdt", path: "/cdt", label: "CDT Master Table", icon: ListChecks },
   ] },
   { section: "Operations", items: [
@@ -66,7 +66,7 @@ export const VIEW_TITLES = {
   features: "Feature Catalogue",
   plans: "Plans & Coupons",
   leads: "Leads & Calling",
-  insurers: "Insurers / Clearinghouse",
+  insurers: "Insurance Payers",
   cdt: "CDT Master Table",
   links: "External Links",
   billing: "Billing",
@@ -84,6 +84,7 @@ export const STATUS_TONE = {
   archived: "neutral", paid: "success", overdue: "danger", failed: "danger",
   open: "warn", pending: "blue", closed: "neutral", invited: "blue",
   deactivated: "neutral", inactive: "warn", error: "danger", published: "success", draft: "neutral",
+  uncollectible: "danger", void: "neutral",
   Active: "success", Draft: "neutral", Inactive: "warn", Archived: "neutral",
   Open: "warn", Contacted: "blue", "Follow-up": "warn", Won: "success", Lost: "danger",
 };
@@ -93,6 +94,7 @@ export const STATUS_LABEL = {
   archived: "Archived", paid: "Paid", overdue: "Overdue", failed: "Failed",
   open: "Open", pending: "Pending", closed: "Closed", invited: "Invited",
   deactivated: "Deactivated", inactive: "Inactive", error: "Error",
+  uncollectible: "Uncollectible", void: "Void", draft: "Draft",
 };
 
 export const ACTIVITY_ICON = {

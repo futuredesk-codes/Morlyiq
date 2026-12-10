@@ -5,7 +5,14 @@ import { Plan } from "../../../models/admin/Plan.js";
 import { ClientUser } from "../../../models/client/ClientUser.js";
 import { ClientInvitation } from "../../../models/client/ClientInvitation.js";
 import { ok, fail, invalid } from "../../../utils/client/apiResponse.js";
-import { getStripe, recurringFromPeriod } from "../../../services/billing/stripeService.js";
+import {
+  assertStripeOnboardingReady,
+  getClientAppBaseUrl,
+  getStripe,
+  getStripeWebhookSecret,
+  recurringFromPeriod,
+  stripeTestModeOnly,
+} from "../../../services/billing/stripeService.js";
 import {
   invoiceForClient,
   syncCheckoutInvoice,
@@ -14,8 +21,18 @@ import {
 import { BillingInvoice } from "../../../models/client/BillingInvoice.js";
 import { hashInvitationToken, invitationFromToken, markCheckoutPaid } from "../../../services/client/onboardingService.js";
 import { notifyAdminSafely } from "../../../services/admin/notificationService.js";
+import {
+  getPlatformSettings,
+  paymentFailurePolicy,
+} from "../../../services/admin/platformSettingsService.js";
+import {
+  couponFingerprint,
+  findValidCoupon,
+  normalizeCouponCode,
+  stripeCouponFor,
+} from "../../../services/billing/couponService.js";
 
-const appBaseUrl = () => String(process.env.CLIENT_APP_BASE_URL || "http://localhost:5173").replace(/\/$/, "");
+const appBaseUrl = () => getClientAppBaseUrl();
 
 async function onboardingData(invitation) {
   const client = await Client.findById(invitation.clientId).lean();
@@ -50,6 +67,35 @@ export const getOnboarding = async (req, res) => {
   return ok(res, "Onboarding details loaded", data);
 };
 
+export const validateCoupon = async (req, res) => {
+  const invitation = await invitationFromToken(req.params.token);
+  if (!invitation) return fail(res, 404, "This invitation is invalid or has expired", { code: "INVITATION_EXPIRED" });
+  if (["paid", "completed"].includes(invitation.status)) {
+    return fail(res, 409, "Payment is already complete", { code: "PAYMENT_ALREADY_COMPLETE" });
+  }
+
+  const code = normalizeCouponCode(req.body?.code);
+  if (!code) return invalid(res, [{ field: "couponCode", message: "Enter a coupon code" }]);
+  let coupon;
+  try {
+    coupon = await findValidCoupon(code);
+  } catch (error) {
+    return fail(res, error.status || 422, error.message, { code: error.code || "COUPON_INVALID" });
+  }
+  const client = await Client.findById(invitation.clientId).lean();
+  const plan = client ? await Plan.findOne({ key: client.planId }).lean() : null;
+  if (!client || !plan) return fail(res, 404, "Client or plan not found", { code: "ONBOARDING_UNAVAILABLE" });
+  const originalPrice = Number(plan.price) || 0;
+  const discountedPrice = Math.max(0, originalPrice * (1 - Number(coupon.pct) / 100));
+  return ok(res, "Coupon applied", {
+    code: coupon.code,
+    pct: coupon.pct,
+    originalPrice,
+    discountedPrice: Number(discountedPrice.toFixed(2)),
+    duration: "first_invoice",
+  });
+};
+
 export const createCheckout = async (req, res) => {
   const invitation = await invitationFromToken(req.params.token);
   if (!invitation) return fail(res, 404, "This invitation is invalid or has expired", { code: "INVITATION_EXPIRED" });
@@ -67,9 +113,18 @@ export const createCheckout = async (req, res) => {
     return fail(res, 422, "This plan is not configured for Stripe subscription checkout", { code: "PLAN_NOT_CHECKOUT_READY" });
   }
 
+  const requestedCouponCode = normalizeCouponCode(req.body?.couponCode);
+  let coupon = null;
+  try {
+    coupon = await findValidCoupon(requestedCouponCode);
+  } catch (error) {
+    return fail(res, error.status || 422, error.message, { code: error.code || "COUPON_INVALID" });
+  }
+  const requestedCouponFingerprint = coupon ? couponFingerprint(coupon) : "";
+
   let stripe;
   try {
-    stripe = getStripe();
+    ({ stripe } = assertStripeOnboardingReady());
   } catch (error) {
     return fail(res, 503, error.message, { code: error.code || "STRIPE_NOT_CONFIGURED" });
   }
@@ -81,9 +136,14 @@ export const createCheckout = async (req, res) => {
         await markCheckoutPaid(existing);
         return ok(res, "Payment is complete", { paid: true });
       }
-      if (existing.status === "open" && existing.url) {
+      const existingCouponCode = normalizeCouponCode(existing.metadata?.couponCode);
+      const existingCouponFingerprint = String(existing.metadata?.couponFingerprint || "");
+      const sameCoupon = existingCouponCode === requestedCouponCode
+        && existingCouponFingerprint === requestedCouponFingerprint;
+      if (existing.status === "open" && existing.url && sameCoupon) {
         return ok(res, "Checkout session ready", { checkoutUrl: existing.url, sessionId: existing.id });
       }
+      if (existing.status === "open") await stripe.checkout.sessions.expire(existing.id);
     } catch {
       // Expired or unavailable sessions are replaced with a fresh Checkout Session below.
     }
@@ -91,11 +151,25 @@ export const createCheckout = async (req, res) => {
 
   const token = encodeURIComponent(req.params.token);
   const base = appBaseUrl();
+  let stripeCoupon = null;
+  if (coupon) {
+    try {
+      stripeCoupon = await stripeCouponFor(stripe, coupon);
+    } catch {
+      return fail(res, 502, "Coupon could not be applied to Stripe checkout. Please try again.", { code: "COUPON_STRIPE_SYNC_FAILED" });
+    }
+  }
+  const couponMetadata = coupon ? {
+    couponId: String(coupon._id),
+    couponCode: coupon.code,
+    couponPct: String(coupon.pct),
+    couponFingerprint: requestedCouponFingerprint,
+  } : {};
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     client_reference_id: String(client._id),
     customer_email: invitation.email,
-    payment_method_types: ["card"],
+    allowed_payment_method_types: ["card"],
     line_items: [{
       quantity: 1,
       price_data: {
@@ -108,8 +182,9 @@ export const createCheckout = async (req, res) => {
         },
       },
     }],
-    metadata: { clientId: String(client._id), invitationId: String(invitation._id) },
-    subscription_data: { metadata: { clientId: String(client._id), invitationId: String(invitation._id) } },
+    ...(stripeCoupon ? { discounts: [{ coupon: stripeCoupon.id }] } : {}),
+    metadata: { clientId: String(client._id), invitationId: String(invitation._id), ...couponMetadata },
+    subscription_data: { metadata: { clientId: String(client._id), invitationId: String(invitation._id), ...couponMetadata } },
     success_url: `${base}/onboarding/${token}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/onboarding/${token}?checkout=cancelled`,
   });
@@ -121,6 +196,10 @@ export const createCheckout = async (req, res) => {
 
   invitation.status = "checkout_open";
   invitation.stripeCheckoutSessionId = session.id;
+  invitation.couponId = coupon?._id || null;
+  invitation.couponCode = coupon?.code || "";
+  invitation.couponPct = Number(coupon?.pct) || 0;
+  invitation.couponRedemptionCounted = false;
   await invitation.save();
   client.billing.paymentStatus = "pending";
   client.billing.stripeCheckoutSessionId = session.id;
@@ -209,11 +288,10 @@ export const createOwnerPassword = async (req, res) => {
 };
 
 export const stripeWebhook = async (req, res) => {
-  const secret = String(process.env.STRIPE_WEBHOOK_SECRET || "").trim();
-  if (!secret) return fail(res, 503, "Stripe webhook secret is not configured", { code: "STRIPE_WEBHOOK_NOT_CONFIGURED" });
-
+  let secret;
   let stripe;
   try {
+    secret = getStripeWebhookSecret();
     stripe = getStripe();
   } catch (error) {
     return fail(res, 503, error.message, { code: error.code || "STRIPE_NOT_CONFIGURED" });
@@ -224,6 +302,10 @@ export const stripeWebhook = async (req, res) => {
     event = stripe.webhooks.constructEvent(req.body, req.headers["stripe-signature"], secret);
   } catch (error) {
     return fail(res, 400, `Invalid Stripe webhook signature: ${error.message}`, { code: "INVALID_STRIPE_SIGNATURE" });
+  }
+
+  if (stripeTestModeOnly() && event.livemode) {
+    return fail(res, 400, "Live Stripe events are disabled in this test-only environment", { code: "STRIPE_LIVE_EVENT_REJECTED" });
   }
 
   if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type)) {
@@ -254,32 +336,72 @@ export const stripeWebhook = async (req, res) => {
   if (["invoice.paid", "invoice.payment_succeeded"].includes(event.type)) {
     const invoice = await upsertStripeInvoice(event.data.object);
     if (invoice) {
-      await Client.updateOne(
-        { _id: invoice.tenantId },
-        {
-          $set: {
-            "billing.paymentStatus": "paid",
-            "billing.stripeCustomerId": invoice.stripeCustomerId,
-            "billing.stripeSubscriptionId": invoice.stripeSubscriptionId,
-            "billing.paidAt": invoice.paidAt || new Date(),
-          },
+      const client = await Client.findById(invoice.tenantId)
+        .select("+billing.stripeCustomerId +billing.stripeSubscriptionId");
+      if (client) {
+        const paymentAutoSuspended = client.status === "suspended"
+          && client.billing?.suspensionReason === "payment_failures";
+        client.billing.paymentStatus = "paid";
+        client.billing.stripeCustomerId = invoice.stripeCustomerId;
+        client.billing.stripeSubscriptionId = invoice.stripeSubscriptionId;
+        client.billing.paidAt = invoice.paidAt || new Date();
+        client.billing.failedPaymentAttempts = 0;
+        client.billing.lastFailedPaymentAt = null;
+        if (paymentAutoSuspended) {
+          client.status = "active";
+          client.billing.autoSuspendedAt = null;
+          client.billing.suspensionReason = "";
+        } else if (client.status === "past_due") {
+          const onboardingCompleted = await ClientInvitation.exists({
+            clientId: client._id,
+            status: "completed",
+          });
+          if (onboardingCompleted) client.status = "active";
         }
-      );
+        await client.save();
+      }
     }
   }
   if (event.type === "invoice.payment_failed") {
     const invoice = await upsertStripeInvoice(event.data.object);
     if (invoice) {
-      await Client.updateOne(
-        { _id: invoice.tenantId },
-        { $set: { "billing.paymentStatus": "failed", status: "past_due" } }
-      );
-      const client = await Client.findById(invoice.tenantId).select("name").lean();
+      const [settings, client] = await Promise.all([
+        getPlatformSettings(),
+        Client.findById(invoice.tenantId),
+      ]);
+      const policy = paymentFailurePolicy(settings, Math.max(invoice.attemptCount || 0, 1));
+      let autoSuspended = false;
+      let manuallySuspended = false;
+      if (client) {
+        manuallySuspended = client.status === "suspended"
+          && client.billing?.suspensionReason !== "payment_failures";
+        autoSuspended = policy.shouldSuspend
+          && client.status !== "archived"
+          && !manuallySuspended;
+
+        client.billing.paymentStatus = "failed";
+        client.billing.failedPaymentAttempts = policy.attempts;
+        client.billing.lastFailedPaymentAt = new Date();
+        if (autoSuspended) {
+          client.status = "suspended";
+          client.billing.autoSuspendedAt = client.billing.autoSuspendedAt || new Date();
+          client.billing.suspensionReason = "payment_failures";
+        } else if (!["archived", "suspended"].includes(client.status)) {
+          client.status = "past_due";
+        }
+        await client.save();
+      }
       await notifyAdminSafely({
         category: "billing",
         type: "error",
-        title: "Subscription payment failed",
-        message: `${client?.name || "A client"} has a failed invoice payment and is now past due.`,
+        title: autoSuspended ? "Client auto-suspended after payment failures" : "Subscription payment failed",
+        message: autoSuspended
+          ? `${client?.name || "A client"} was suspended after ${policy.attempts} failed Stripe payment attempts.`
+          : !policy.enabled
+            ? `${client?.name || "A client"} has a failed invoice payment (attempt ${policy.attempts}). Automatic suspension is disabled.`
+            : manuallySuspended
+              ? `${client?.name || "A client"} has a failed invoice payment (attempt ${policy.attempts}); its existing suspension was unchanged.`
+              : `${client?.name || "A client"} has a failed invoice payment (attempt ${policy.attempts} of ${policy.threshold}) and is now past due.`,
         actionUrl: "/clients",
         audienceRoles: ["Super Admin"],
         clientName: client?.name || "",

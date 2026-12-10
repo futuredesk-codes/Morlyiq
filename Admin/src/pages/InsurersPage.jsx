@@ -71,7 +71,7 @@ export default function InsurersPage() {
   return (
     <div>
       <SectionHeader
-        title="Insurers / Clearinghouse"
+        title="Insurance Payers"
         subtitle="Choose which dental payers are available across MorlyIQ and monitor directory availability"
         action={
           <div className="flex gap-2">
@@ -79,7 +79,7 @@ export default function InsurersPage() {
               Refresh
             </Btn>
             <Btn icon={Plus} onClick={() => setAdding(true)}>
-              Add insurer
+              Add payer
             </Btn>
           </div>
         }
@@ -98,7 +98,7 @@ export default function InsurersPage() {
           className="min-w-[1050px] grid grid-cols-[1.7fr_0.8fr_1.05fr_1.1fr_0.65fr_1.25fr_1fr] p-[11px_16px] uppercase font-bold text-xs"
           style={{ background: C.blueSoft2, color: C.textMute, fontFamily: "Inter, sans-serif" }}
         >
-          <div>Insurer</div>
+          <div>Payer</div>
           <div>Payer ID</div>
           <div>Integration type</div>
           <div>Eligibility</div>
@@ -108,10 +108,10 @@ export default function InsurersPage() {
         </div>
 
         {loading && insurers.length === 0 && (
-          <EmptyState icon={RefreshCw} text="Loading configured insurers..." />
+          <EmptyState icon={RefreshCw} text="Loading configured payers..." />
         )}
         {!loading && insurers.length === 0 && !loadError && (
-          <EmptyState icon={ShieldCheck} text="No insurers selected yet. Add one from the payer directory." />
+          <EmptyState icon={ShieldCheck} text="No insurance payers selected yet. Add one from the payer directory." />
         )}
 
         {insurers.map((insurer) => (
@@ -157,7 +157,7 @@ export default function InsurersPage() {
       </Card>
 
       <p className="mt-3 text-xs" style={{ color: C.textFaint, fontFamily: "Inter, sans-serif" }}>
-        Active insurers appear in new-patient and secondary-insurance dropdowns. Existing patient policies remain unchanged.
+        Active payers appear in new-patient and secondary-insurance dropdowns. Existing patient policies remain unchanged.
       </p>
 
       {adding && <AddInsurerModal onClose={() => setAdding(false)} onAdd={addInsurer} />}
@@ -211,18 +211,18 @@ function AddInsurerModal({ onClose, onAdd }) {
 
   return (
     <Modal
-      title="Add insurer"
+      title="Add insurance payer"
       onClose={onClose}
       footer={
         <>
           <Btn variant="outline" onClick={onClose}>Cancel</Btn>
           <Btn disabled={!stediId || loading || saving} onClick={submit}>
-            {saving ? "Adding..." : "Add insurer"}
+            {saving ? "Adding..." : "Add payer"}
           </Btn>
         </>
       }
     >
-      <Field label="Insurer" hint="Type an insurer name, payer ID or directory ID, then select an option.">
+      <Field label="Insurance payer" hint="Type a payer name, payer ID or directory ID, then select an option.">
         <div
           className="relative"
           onBlur={(event) => {
@@ -245,7 +245,7 @@ function AddInsurerModal({ onClose, onAdd }) {
               setDropdownOpen(true);
               if (selected && value !== selected.displayName) setStediId("");
             }}
-            placeholder={loading ? "Loading payer directory..." : "Search and select an insurer..."}
+            placeholder={loading ? "Loading payer directory..." : "Search and select a payer..."}
             style={{ paddingLeft: 34 }}
           />
 
@@ -262,7 +262,7 @@ function AddInsurerModal({ onClose, onAdd }) {
             >
               {filtered.length === 0 ? (
                 <div className="p-4 text-center text-xs" style={{ color: C.textFaint }}>
-                  No matching insurers found.
+                  No matching payers found.
                 </div>
               ) : filtered.map((payer) => (
                 <button
@@ -299,7 +299,7 @@ function AddInsurerModal({ onClose, onAdd }) {
         </div>
       </Field>
 
-      <Field label="Application status" hint="Only active insurers are offered when a patient policy is added.">
+      <Field label="Application status" hint="Only active payers are offered when a patient policy is added.">
         <Select value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
