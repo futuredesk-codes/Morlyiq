@@ -33,6 +33,8 @@ const clientInvitationSchema = new mongoose.Schema(
     paidAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
     emailSentAt: { type: Date, default: null },
+    purchaseConfirmationSentAt: { type: Date, default: null },
+    purchaseConfirmationSendingAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

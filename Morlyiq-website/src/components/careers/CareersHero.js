@@ -1,6 +1,5 @@
 import Image from "next/image";
 import LucideIcon from "@/components/LucideIcon";
-import { jobs, departments } from "./careersData";
 
 const departmentIcons = {
   Engineering: "dashboard",
@@ -9,10 +8,10 @@ const departmentIcons = {
   "Sales & Marketing": "chart",
 };
 
-export default function CareersHero() {
-  const teams = departments
-    .filter((name) => name !== "All")
-    .map((name) => [name, jobs.filter((job) => job.department === name).length]);
+export default function CareersHero({ jobs, loading }) {
+  const teams = [...new Set(jobs.map((job) => job.department))]
+    .map((name) => [name, jobs.filter((job) => job.department === name).length])
+    .slice(0, 4);
 
   return (
     <section className="careers-hero">
@@ -38,20 +37,28 @@ export default function CareersHero() {
         </div>
 
         <div className="careers-visual" aria-label="Open roles by team">
-          <span className="form-tooth"><Image src="/tooth.png" alt="" fill sizes="125px" /></span>
+          <span className="form-tooth"><Image src="/tooth.png" alt="" fill sizes="96px" /></span>
           <div className="careers-snapshot">
             <header>
               <div><small>HIRING NOW</small><b>Join the MorlyIQ team</b></div>
-              <span>{jobs.length} open</span>
+              <span>{loading ? "Loading" : `${jobs.length} open`}</span>
             </header>
             <div className="careers-snapshot-list">
-              {teams.map(([name, count]) => (
+              {teams.length > 0 ? teams.map(([name, count]) => (
                 <article key={name}>
                   <span className="careers-snapshot-icon"><LucideIcon name={departmentIcons[name] || "users"} size={18} /></span>
                   <div><b>{name}</b><small>{count} {count === 1 ? "role" : "roles"}</small></div>
                   <LucideIcon name="arrowRight" size={16} />
                 </article>
-              ))}
+              )) : (
+                <article className="careers-snapshot-empty">
+                  <span className="careers-snapshot-icon"><LucideIcon name="briefcase" size={18} /></span>
+                  <div>
+                    <b>{loading ? "Checking open roles" : "No roles open right now"}</b>
+                    <small>{loading ? "One moment please" : "New openings will appear here"}</small>
+                  </div>
+                </article>
+              )}
             </div>
             <footer><span><i /> Applications open</span><b>Remote &amp; hybrid</b></footer>
           </div>

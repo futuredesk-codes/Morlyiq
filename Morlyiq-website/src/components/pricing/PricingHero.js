@@ -1,13 +1,21 @@
 import Link from "next/link";
 import LucideIcon from "@/components/LucideIcon";
 
-const previewPlans = [
-  ["Starter", "$149", "150"],
-  ["Growth", "$399", "500"],
-  ["Full cycle", "$899", "2,000"],
-];
+const money = (plan) => {
+  if (plan.price === null || plan.price === undefined) return "Custom";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: plan.currency || "USD",
+    maximumFractionDigits: Number(plan.price) % 1 ? 2 : 0,
+  }).format(plan.price);
+};
 
-export default function PricingHero() {
+const usage = (plan) => plan.usageLimit === null || plan.usageLimit === undefined
+  ? "Unlimited usage"
+  : `${new Intl.NumberFormat("en-US").format(plan.usageLimit)} verifications`;
+
+export default function PricingHero({ plans, loading }) {
+  const previewPlans = plans.filter((plan) => plan.price !== null).slice(0, 3);
   return (
     <section className="pricing-hero">
       <span className="pricing-glow pricing-glow-left" />
@@ -38,15 +46,17 @@ export default function PricingHero() {
               <span>USD</span>
             </header>
             <div className="pricing-preview-list">
-              {previewPlans.map(([name, price, usage], index) => (
-                <article key={name}>
+              {loading && [0, 1, 2].map((item) => <span className="pricing-preview-skeleton" key={item} />)}
+              {!loading && previewPlans.map((plan, index) => (
+                <article key={plan.key}>
                   <span className={`pricing-preview-icon preview-${index + 1}`}><LucideIcon name={index === 0 ? "shieldCheck" : index === 1 ? "chart" : "billing"} size={18} /></span>
-                  <div><b>{name}</b><small>{usage} verifications</small></div>
-                  <strong>{price}</strong>
+                  <div><b>{plan.name}</b><small>{usage(plan)}</small></div>
+                  <strong>{money(plan)}</strong>
                 </article>
               ))}
+              {!loading && previewPlans.length === 0 && <p className="pricing-preview-empty">Plan details are being updated.</p>}
             </div>
-            <footer><span><i /> Static plan preview</span><b>Custom plan available</b></footer>
+            <footer><span><i /> Live plan catalogue</span><b>{plans.some((plan) => plan.price === null) ? "Custom plan available" : "Plans managed by MorlyIQ"}</b></footer>
           </div>
         </div>
       </div>

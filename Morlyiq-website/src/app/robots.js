@@ -5,7 +5,7 @@ export default function robots() {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/sign-in"],
+      disallow: ["/sign-in", "/sign-up"],
     },
     sitemap: `${siteUrl}/sitemap.xml`,
     host: siteUrl,

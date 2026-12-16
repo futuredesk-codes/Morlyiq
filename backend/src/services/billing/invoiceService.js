@@ -1,6 +1,7 @@
 import { BillingInvoice } from "../../models/client/BillingInvoice.js";
 import { Client } from "../../models/Client.js";
 import { ClientInvitation } from "../../models/client/ClientInvitation.js";
+import { markInvoicePaid } from "../client/onboardingService.js";
 import { stripeId } from "./stripeService.js";
 
 const stripeDate = (seconds) => (
@@ -106,6 +107,10 @@ export async function upsertStripeInvoice(invoice, { clientId = "" } = {}) {
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
+  if (row.status === "paid" || invoice.paid === true) {
+    // A manual Stripe sync must repair onboarding even when the checkout webhook was missed.
+    await markInvoicePaid(invoice).catch(() => null);
+  }
   return row;
 }
 

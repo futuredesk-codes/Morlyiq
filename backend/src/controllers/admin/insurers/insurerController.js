@@ -9,6 +9,11 @@ import { notifyAdminSafely } from "../../../services/admin/notificationService.j
 const normalizeId = (value) => String(value || "").trim().toUpperCase();
 const validStatus = (value) => ["active", "inactive"].includes(value);
 
+const directoryIsActive = (payer) => payer?.directoryActive ?? payer?.active ?? false;
+const eligibilitySupport = (payer) => payer?.eligibilityCheck
+  || payer?.transactionSupport?.eligibilityCheck
+  || "NOT_SUPPORTED";
+
 const operationalState = (selection, payer) => {
   if (selection.configuredStatus === "inactive") {
     return { status: "inactive", reason: "Disabled for MorlyIQ client workflows." };
@@ -16,10 +21,10 @@ const operationalState = (selection, payer) => {
   if (!payer) {
     return { status: "error", reason: "This payer is no longer available in the payer directory." };
   }
-  if (!payer.active) {
+  if (!directoryIsActive(payer)) {
     return { status: "error", reason: "This payer is currently closed or unavailable in the payer directory." };
   }
-  const eligibility = payer.transactionSupport?.eligibilityCheck || "NOT_SUPPORTED";
+  const eligibility = eligibilitySupport(payer);
   if (eligibility === "NOT_SUPPORTED") {
     return { status: "error", reason: "Eligibility transactions are not supported by this payer." };
   }
@@ -46,7 +51,7 @@ const clientUsageByPayer = async (payerIds) => {
 const toInsurer = (selection, payer, clientsUsing = 0) => {
   const effective = operationalState(selection, payer);
   return {
-    id: String(selection._id),
+    id: selection._id ? String(selection._id) : null,
     stediId: selection.payerStediId,
     name: payer?.displayName || selection.name,
     primaryPayerId: payer?.primaryPayerId || selection.primaryPayerId,
@@ -55,8 +60,9 @@ const toInsurer = (selection, payer, clientsUsing = 0) => {
     configuredStatus: selection.configuredStatus,
     status: effective.status,
     statusReason: effective.reason,
-    directoryActive: Boolean(payer?.active),
-    eligibilityCheck: payer?.transactionSupport?.eligibilityCheck || "NOT_SUPPORTED",
+    configured: Boolean(selection._id),
+    directoryActive: directoryIsActive(payer),
+    eligibilityCheck: eligibilitySupport(payer),
     lastDirectorySync: payer?.lastSyncedAt || null,
     createdAt: selection.createdAt,
     updatedAt: selection.updatedAt,
@@ -70,19 +76,34 @@ const loadInsurer = async (selection) => {
 };
 
 export const listInsurers = async (req, res) => {
-  const selections = await PlatformInsurer.find().sort({ name: 1 }).lean();
-  const payerIds = selections.map((item) => item.payerStediId);
-  const [payers, usage] = await Promise.all([
-    StediPayer.find({ stediId: { $in: payerIds } }).lean(),
-    clientUsageByPayer(payerIds),
-  ]);
-  const payerById = new Map(payers.map((payer) => [payer.stediId, payer]));
-  const insurers = selections.map((selection) => toInsurer(
-    selection,
-    payerById.get(selection.payerStediId),
-    usage.get(selection.payerStediId) || 0
-  ));
-  return res.status(200).json({ success: true, count: insurers.length, data: { insurers } });
+  try {
+    const [{ payers, cache }, selections] = await Promise.all([
+      getAllDentalPayerDirectory(),
+      PlatformInsurer.find().lean(),
+    ]);
+    const selectionById = new Map(selections.map((item) => [item.payerStediId, item]));
+    const payerIds = payers.map((payer) => payer.stediId);
+    const usage = await clientUsageByPayer(payerIds);
+    const insurers = payers.map((payer) => {
+      const selection = selectionById.get(payer.stediId) || {
+        payerStediId: payer.stediId,
+        name: payer.displayName,
+        primaryPayerId: payer.primaryPayerId,
+        configuredStatus: "inactive",
+      };
+      return toInsurer(selection, payer, usage.get(payer.stediId) || 0);
+    });
+    return res.status(200).json({ success: true, count: insurers.length, data: { insurers, cache } });
+  } catch (error) {
+    console.error(`[Admin insurers] directory unavailable: ${error.code || error.message}`);
+    return res.status(503).json({
+      success: false,
+      code: error.code === "STEDI_NOT_CONFIGURED"
+        ? "PAYER_DIRECTORY_NOT_CONFIGURED"
+        : "PAYER_DIRECTORY_UNAVAILABLE",
+      message: "The payer directory is temporarily unavailable",
+    });
+  }
 };
 
 export const listInsurerDirectory = async (req, res) => {

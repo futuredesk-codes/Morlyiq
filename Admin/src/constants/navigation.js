@@ -1,7 +1,7 @@
 import {
   LayoutGrid, Building2, CreditCard, Users, ShieldCheck, ListChecks, Receipt,
   LifeBuoy, Megaphone, ScrollText, Settings, UserCog, KeyRound, PhoneCall,
-  Link2, FileBarChart, Calendar, ClipboardList, StickyNote, Flag
+  Link2, FileBarChart, Calendar, ClipboardList, StickyNote, Flag, Globe2
 } from "lucide-react";
 
 export const RESOURCES = ["Dashboard", "Users", "Leads", "Calls", "Tasks", "Claims", "Eligibility", "PDFs", "Reports", "External Links"];
@@ -17,6 +17,9 @@ export const NAV_SECTIONS = [
     { key: "plans", path: "/plans", label: "Plans & Coupons", icon: CreditCard },
   ] },
   { section: "Growth", items: [{ key: "leads", path: "/leads", label: "Leads & Calling", icon: PhoneCall }] },
+  { section: "Website", items: [
+    { key: "website", path: "/website", label: "Website Management", icon: Globe2 },
+  ] },
   { section: "Verification data", items: [
     { key: "insurers", path: "/insurers", label: "Insurance Payers", icon: ShieldCheck },
     { key: "cdt", path: "/cdt", label: "CDT Master Table", icon: ListChecks },
@@ -66,6 +69,7 @@ export const VIEW_TITLES = {
   features: "Feature Catalogue",
   plans: "Plans & Coupons",
   leads: "Leads & Calling",
+  website: "Website Management",
   insurers: "Insurance Payers",
   cdt: "CDT Master Table",
   links: "External Links",

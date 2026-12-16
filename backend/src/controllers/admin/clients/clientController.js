@@ -1,5 +1,3 @@
-import bcrypt from "bcryptjs";
-import crypto from "crypto";
 import { Client } from "../../../models/Client.js";
 import { Plan } from "../../../models/admin/Plan.js";
 import { ClientUser } from "../../../models/client/ClientUser.js";
@@ -9,17 +7,15 @@ import { sendClientOnboardingInvite } from "../../../services/admin/emailService
 import { createInvitationToken, invitationExpiry } from "../../../services/client/onboardingService.js";
 import {
   assertStripeOnboardingReady,
-  getClientAppBaseUrl,
   recurringFromPeriod,
 } from "../../../services/billing/stripeService.js";
 import { getPlatformSettings } from "../../../services/admin/platformSettingsService.js";
+import {
+  provisionClientOnboarding,
+  sendProvisionedClientInvite,
+} from "../../../services/client/clientProvisioningService.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const onboardingLink = (token) => {
-  const base = getClientAppBaseUrl();
-  return `${base}/onboarding/${encodeURIComponent(token)}`;
-};
 
 const stripeReadinessFailure = (res, error) => res.status(503).json({
   success: false,
@@ -82,79 +78,30 @@ export const createClient = async (req, res) => {
   }
 
   const clinics = Math.max(1, Math.min(Number(req.body.clinics) || 1, 100));
-  const entitlements = Object.fromEntries((plan.features || []).map((key) => [key, true]));
-  let saved;
-  let owner;
-  let invitation;
-  try {
-    saved = await Client.create({
-      name,
-      ownerName,
-      email,
-      clinics,
-      planId: plan.key,
-      status: "invited",
-      mrr: Number(plan.price),
-      users: 0,
-      verifications: 0,
-      entitlements,
-      billing: { paymentStatus: "pending" },
-    });
+  const provisioned = await provisionClientOnboarding({ name, ownerName, email, clinics, plan });
+  const emailResult = await sendProvisionedClientInvite({
+    invitation: provisioned.invitation,
+    ownerName,
+    practiceName: name,
+    planName: plan.name,
+    onboardingUrl: provisioned.onboardingUrl,
+  });
 
-    const unusablePassword = `${crypto.randomBytes(32).toString("base64url")}aA1!`;
-    owner = await ClientUser.create({
-      tenantId: saved._id,
-      name: ownerName,
-      email,
-      password: await bcrypt.hash(unusablePassword, 10),
-      memberships: [{ clinicId: "*", role: "Owner", active: true }],
-      status: "invited",
-    });
-
-    const { token, tokenHash } = createInvitationToken();
-    invitation = await ClientInvitation.create({
-      clientId: saved._id,
-      ownerUserId: owner._id,
-      email,
-      tokenHash,
-      expiresAt: invitationExpiry(),
-      status: "invited",
-    });
-
-    const url = onboardingLink(token);
-    const emailResult = await sendClientOnboardingInvite({
-      to: email,
-      ownerName,
-      practiceName: name,
-      planName: plan.name,
-      onboardingUrl: url,
-    });
-    if (emailResult.sent) {
-      invitation.emailSentAt = new Date();
-      await invitation.save();
-    }
-
-    return res.status(201).json({
-      success: true,
-      message: emailResult.sent ? "Client invited by email" : "Client created; invitation email was not sent",
-      data: {
-        ...saved.toObject(),
-        users: 1,
-        clinicCount: 0,
-        invitation: {
-          emailSent: emailResult.sent,
-          emailError: emailResult.reason || null,
-          onboardingUrl: url,
-          expiresAt: invitation.expiresAt,
-        },
+  return res.status(201).json({
+    success: true,
+    message: emailResult.sent ? "Client invited by email" : "Client created; invitation email was not sent",
+    data: {
+      ...provisioned.client.toObject(),
+      users: 1,
+      clinicCount: 0,
+      invitation: {
+        emailSent: emailResult.sent,
+        emailError: emailResult.reason || null,
+        onboardingUrl: provisioned.onboardingUrl,
+        expiresAt: provisioned.invitation.expiresAt,
       },
-    });
-  } catch (error) {
-    if (invitation?._id) await ClientInvitation.deleteOne({ _id: invitation._id }).catch(() => {});
-    if (owner?._id) await ClientUser.deleteOne({ _id: owner._id }).catch(() => {});
-    if (saved?._id) await Client.deleteOne({ _id: saved._id }).catch(() => {});
-    throw error;
-  }
+    },
+  });
 };
 
 export const resendClientInvitation = async (req, res) => {

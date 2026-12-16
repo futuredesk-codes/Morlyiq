@@ -97,12 +97,32 @@ export default function OnboardingPage() {
     let active = true;
     (async () => {
       try {
-        if (checkoutResult === "success" && sessionId) {
-          await confirmOnboardingPaymentApi(token, sessionId);
+        let confirmationError = "";
+        let data = null;
+        const attempts = checkoutResult === "success" && sessionId ? 4 : 1;
+
+        for (let attempt = 0; attempt < attempts; attempt += 1) {
+          if (checkoutResult === "success" && sessionId) {
+            try {
+              await confirmOnboardingPaymentApi(token, sessionId);
+              confirmationError = "";
+            } catch (err) {
+              confirmationError = err.message;
+            }
+          }
+
+          data = await getOnboardingApi(token);
+          if (!data.requiresPayment || attempt === attempts - 1) break;
+          await new Promise((resolve) => window.setTimeout(resolve, 800 * (attempt + 1)));
+          if (!active) return;
         }
-        const data = await getOnboardingApi(token);
+
         if (!active) return;
         setDetails(data);
+        if (confirmationError && data.requiresPayment) setError(confirmationError);
+        if (checkoutResult === "success" && !data.requiresPayment) {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
         setLoading(false);
       } catch (err) {
         if (active) {

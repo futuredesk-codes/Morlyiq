@@ -4,16 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import LucideIcon from "@/components/LucideIcon";
 import ThemeSelect from "@/components/ThemeSelect";
 import { experienceOptions } from "./careersData";
+import { submitJobApplication } from "@/lib/websiteContent";
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-const RESUME_PATTERN = /\.(pdf|docx?)$/i;
+const RESUME_PATTERN = /\.pdf$/i;
 
 export default function ApplyModal({ job, onClose }) {
   const [experience, setExperience] = useState("");
   const [selectError, setSelectError] = useState(false);
   const [resumeName, setResumeName] = useState("");
+  const [resumeFile, setResumeFile] = useState(null);
   const [resumeError, setResumeError] = useState("");
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const firstFieldRef = useRef(null);
 
   useEffect(() => {
@@ -38,34 +42,57 @@ export default function ApplyModal({ job, onClose }) {
     const file = event.target.files?.[0];
     if (!file) {
       setResumeName("");
+      setResumeFile(null);
       setResumeError("");
       return;
     }
     if (!RESUME_PATTERN.test(file.name)) {
       event.target.value = "";
       setResumeName("");
-      setResumeError("Please upload a PDF or Word document.");
+      setResumeError("Please upload a PDF document.");
+      setResumeFile(null);
       return;
     }
     if (file.size > MAX_RESUME_BYTES) {
       event.target.value = "";
       setResumeName("");
+      setResumeFile(null);
       setResumeError("Resume must be 5 MB or smaller.");
       return;
     }
     setResumeName(file.name);
+    setResumeFile(file);
     setResumeError("");
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     if (!experience) {
       setSelectError(true);
       return;
     }
     setSelectError(false);
-    // TODO: send the application (FormData incl. resume) to the backend. Nothing is transmitted yet.
-    setSent(true);
+    setSubmitting(true);
+    setSubmitError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      await submitJobApplication({
+        jobId: job?.id || "",
+        jobTitle: job?.title || "General application",
+        name: form.get("name"),
+        email: form.get("email"),
+        phone: form.get("phone"),
+        location: form.get("location"),
+        experience,
+        profile: form.get("profile"),
+        message: form.get("message"),
+      }, resumeFile);
+      setSent(true);
+    } catch (requestError) {
+      setSubmitError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const heading = job ? job.title : "General application";
@@ -102,14 +129,15 @@ export default function ApplyModal({ job, onClose }) {
             </div>
             {selectError && <p className="select-error-message">Please choose your years of experience.</p>}
             <label>
-              <span className="field-title">Resume <small>(PDF or Word, up to 5 MB)</small></span>
-              <input className="career-file" name="resume" type="file" accept=".pdf,.doc,.docx" required onChange={onResumeChange} />
+              <span className="field-title">Resume <small>(PDF, up to 5 MB)</small></span>
+              <input className="career-file" name="resume" type="file" accept=".pdf,application/pdf" required onChange={onResumeChange} />
               {resumeName && !resumeError && <small className="career-file-name">Selected: {resumeName}</small>}
               {resumeError && <small className="career-file-error">{resumeError}</small>}
             </label>
             <label><span className="field-title">Cover note <small>(optional)</small></span><textarea name="message" rows="4" placeholder="Why MorlyIQ, and what would you bring to the team?" /></label>
             <label className="career-consent"><input name="consent" type="checkbox" required /><span>I agree that MorlyIQ may store my details to review my application.</span></label>
-            <button className="demo-submit" type="submit">Submit application <LucideIcon name="send" size={18} /></button>
+            {submitError && <p className="select-error-message" role="alert">{submitError}</p>}
+            <button className="demo-submit" type="submit" disabled={submitting}>{submitting ? "Submitting..." : <>Submit application <LucideIcon name="send" size={18} /></>}</button>
             <p className="form-privacy">We&apos;ll only use these details to review your application.</p>
           </form>
         )}

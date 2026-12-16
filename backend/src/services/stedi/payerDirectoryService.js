@@ -159,23 +159,19 @@ const toDirectoryOption = (payer) => ({
 });
 
 const selectedPayerIds = async () => {
-  const configuredCount = await PlatformInsurer.countDocuments();
-  if (configuredCount === 0) return null;
   const configured = await PlatformInsurer.find({ configuredStatus: "active" })
     .select("payerStediId")
     .lean();
   return configured.map((item) => item.payerStediId);
 };
 
-// The client dropdown uses the application allow-list once an Admin has
-// configured at least one insurer. Before that, all live directory payers stay
-// available so existing installations remain backwards compatible.
+// Client dropdowns only expose payers explicitly enabled by a Super Admin.
 export const getDentalPayerDirectory = async ({ applicationOnly = true } = {}) => {
   const cache = await ensureFreshDirectory();
   const query = { active: true };
   if (applicationOnly) {
     const payerIds = await selectedPayerIds();
-    if (payerIds) query.stediId = { $in: payerIds };
+    query.stediId = { $in: payerIds };
   }
   const payers = await StediPayer.find(query).sort({ displayName: 1, primaryPayerId: 1 }).lean();
   return { payers: payers.map(toDirectoryOption), cache };
@@ -198,9 +194,7 @@ export const getSelectableDentalPayersByIds = async (values = []) => {
   if (!normalized.length) return [];
 
   const allowed = await selectedPayerIds();
-  const payerIds = allowed === null
-    ? normalized
-    : normalized.filter((id) => allowed.includes(id));
+  const payerIds = normalized.filter((id) => allowed.includes(id));
   if (!payerIds.length) return [];
 
   return StediPayer.find({ stediId: { $in: payerIds }, active: true }).lean();

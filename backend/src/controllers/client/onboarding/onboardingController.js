@@ -19,7 +19,12 @@ import {
   upsertStripeInvoice,
 } from "../../../services/billing/invoiceService.js";
 import { BillingInvoice } from "../../../models/client/BillingInvoice.js";
-import { hashInvitationToken, invitationFromToken, markCheckoutPaid } from "../../../services/client/onboardingService.js";
+import {
+  hashInvitationToken,
+  invitationFromToken,
+  markCheckoutPaid,
+  reconcileCheckoutPayment,
+} from "../../../services/client/onboardingService.js";
 import { notifyAdminSafely } from "../../../services/admin/notificationService.js";
 import {
   getPlatformSettings,
@@ -60,8 +65,9 @@ async function onboardingData(invitation) {
 }
 
 export const getOnboarding = async (req, res) => {
-  const invitation = await invitationFromToken(req.params.token);
+  let invitation = await invitationFromToken(req.params.token);
   if (!invitation) return fail(res, 404, "This invitation is invalid or has expired", { code: "INVITATION_EXPIRED" });
+  invitation = await reconcileCheckoutPayment(invitation);
   const data = await onboardingData(invitation);
   if (!data) return fail(res, 404, "This client invitation is no longer available", { code: "INVITATION_NOT_FOUND" });
   return ok(res, "Onboarding details loaded", data);

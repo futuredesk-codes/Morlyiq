@@ -1,18 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Plus, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { C } from "../constants/theme.js";
 import { Card, SectionHeader, EmptyState } from "../components/common/Card.jsx";
 import { Btn } from "../components/common/Button.jsx";
 import { StatusBadge } from "../components/common/Badge.jsx";
-import { Modal } from "../components/common/Modal.jsx";
-import { Input, Select, Field } from "../components/common/FormControls.jsx";
+import { Input, Select } from "../components/common/FormControls.jsx";
 import { useAdmin } from "../store/useAdmin.js";
-import {
-  createInsurerApi,
-  fetchInsurerDirectoryApi,
-  fetchInsurersApi,
-  updateInsurerStatusApi,
-} from "../services/insurerService.js";
+import { createInsurerApi, fetchInsurersApi, updateInsurerStatusApi } from "../services/insurerService.js";
 
 const eligibilityLabel = (value) => ({
   SUPPORTED: "Supported",
@@ -22,10 +16,11 @@ const eligibilityLabel = (value) => ({
 
 export default function InsurersPage() {
   const { insurers, setInsurers, push } = useAdmin();
-  const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
+  const [search, setSearch] = useState("");
+  const [connectionStatus, setConnectionStatus] = useState("all");
 
   const loadInsurers = async () => {
     setLoading(true);
@@ -45,12 +40,20 @@ export default function InsurersPage() {
 
   const updateStatus = async (insurer, status) => {
     if (status === insurer.configuredStatus) return;
-    setUpdatingId(insurer.id);
+    setUpdatingId(insurer.stediId);
     try {
-      const updated = await updateInsurerStatusApi(insurer.id, status);
-      setInsurers((current) => current.map((item) => item.id === updated.id ? updated : item));
-      push(`${updated.name} is now ${updated.status}`,
-        updated.status === "error" ? "danger" : "success");
+      const updated = insurer.id
+        ? await updateInsurerStatusApi(insurer.id, status)
+        : await createInsurerApi({ stediId: insurer.stediId, status });
+      setInsurers((current) => current.map((item) => (
+        item.stediId === updated.stediId ? updated : item
+      )));
+      push(
+        updated.status === "error"
+          ? `${updated.name} is enabled, but its Stedi connection needs attention`
+          : `${updated.name} is now ${updated.configuredStatus}`,
+        updated.status === "error" ? "danger" : "success"
+      );
     } catch (error) {
       push(error.message, "danger");
     } finally {
@@ -58,40 +61,78 @@ export default function InsurersPage() {
     }
   };
 
-  const addInsurer = async (payload) => {
-    const created = await createInsurerApi(payload);
-    setInsurers((current) => [...current, created]
-      .sort((a, b) => a.name.localeCompare(b.name)));
-    push(created.status === "error"
-      ? `${created.name} added, but its connection needs attention`
-      : `${created.name} added`, created.status === "error" ? "danger" : "success");
-    setAdding(false);
-  };
+  const visibleInsurers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return insurers.filter((insurer) => {
+      const matchesStatus = connectionStatus === "all" || insurer.status === connectionStatus;
+      const matchesSearch = !query || [
+        insurer.name,
+        insurer.primaryPayerId,
+        insurer.stediId,
+      ].some((value) => String(value || "").toLowerCase().includes(query));
+      return matchesStatus && matchesSearch;
+    });
+  }, [insurers, search, connectionStatus]);
 
   return (
     <div>
       <SectionHeader
         title="Insurance Payers"
-        subtitle="Choose which dental payers are available across MorlyIQ and monitor directory availability"
-        action={
-          <div className="flex gap-2">
-            <Btn variant="outline" icon={RefreshCw} onClick={loadInsurers} disabled={loading}>
-              Refresh
-            </Btn>
-            <Btn icon={Plus} onClick={() => setAdding(true)}>
-              Add payer
-            </Btn>
-          </div>
-        }
+        subtitle="All dental payers synced from Stedi. Choose which ones are available across MorlyIQ."
+        action={(
+          <Btn variant="outline" icon={RefreshCw} onClick={loadInsurers} disabled={loading}>
+            Refresh list
+          </Btn>
+        )}
       />
 
       {loadError && (
-        <div className="mb-4 rounded-xl flex items-center justify-between gap-3 p-3"
-          style={{ background: C.dangerSoft, color: C.danger, fontFamily: "Inter, sans-serif", fontSize: 13 }}>
+        <div
+          className="mb-4 rounded-xl flex items-center justify-between gap-3 p-3"
+          style={{ background: C.dangerSoft, color: C.danger, fontFamily: "Inter, sans-serif", fontSize: 13 }}
+        >
           <span>{loadError}</span>
           <Btn size="sm" variant="outline" onClick={loadInsurers}>Try again</Btn>
         </div>
       )}
+
+      <div
+        className="mb-3"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(320px, 1fr) 220px 140px",
+          alignItems: "center",
+          gap: 12,
+        }}
+      >
+        <div className="relative min-w-0">
+          <Search size={16} color={C.textFaint} className="absolute left-3 top-3 z-10" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search payer name, payer ID or directory ID..."
+            aria-label="Search insurance payers"
+            style={{ height: 40, paddingLeft: 36 }}
+          />
+        </div>
+        <Select
+          value={connectionStatus}
+          onChange={(event) => setConnectionStatus(event.target.value)}
+          aria-label="Filter by connection status"
+          style={{ height: 40, padding: "9px 12px" }}
+        >
+          <option value="all">All connection statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="error">Error</option>
+        </Select>
+        <div
+          className="h-10 flex items-center justify-end whitespace-nowrap text-xs font-semibold"
+          style={{ color: C.textMute }}
+        >
+          {visibleInsurers.length} of {insurers.length} payers
+        </div>
+      </div>
 
       <Card noPad className="overflow-x-auto">
         <div
@@ -107,16 +148,17 @@ export default function InsurersPage() {
           <div>Application access</div>
         </div>
 
-        {loading && insurers.length === 0 && (
-          <EmptyState icon={RefreshCw} text="Loading configured payers..." />
-        )}
+        {loading && insurers.length === 0 && <EmptyState icon={RefreshCw} text="Loading payers from Stedi..." />}
         {!loading && insurers.length === 0 && !loadError && (
-          <EmptyState icon={ShieldCheck} text="No insurance payers selected yet. Add one from the payer directory." />
+          <EmptyState icon={ShieldCheck} text="No dental payers were returned by Stedi." />
+        )}
+        {!loading && insurers.length > 0 && visibleInsurers.length === 0 && (
+          <EmptyState icon={Search} text="No payers match the selected filters." />
         )}
 
-        {insurers.map((insurer) => (
+        {visibleInsurers.map((insurer) => (
           <div
-            key={insurer.id}
+            key={insurer.stediId}
             className="min-w-[1050px] grid grid-cols-[1.7fr_0.8fr_1.05fr_1.1fr_0.65fr_1.25fr_1fr] items-center p-[13px_16px] border-t text-[13px]"
             style={{ borderColor: C.border, fontFamily: "Inter, sans-serif" }}
           >
@@ -135,7 +177,10 @@ export default function InsurersPage() {
             <div className="pr-4">
               <StatusBadge status={insurer.status} />
               {insurer.statusReason && (
-                <div className="text-[11px] leading-4 mt-1.5" style={{ color: insurer.status === "error" ? C.danger : C.textFaint }}>
+                <div
+                  className="text-[11px] leading-4 mt-1.5"
+                  style={{ color: insurer.status === "error" ? C.danger : C.textFaint }}
+                >
                   {insurer.statusReason}
                 </div>
               )}
@@ -143,7 +188,7 @@ export default function InsurersPage() {
             <div>
               <Select
                 value={insurer.configuredStatus}
-                disabled={updatingId === insurer.id}
+                disabled={updatingId === insurer.stediId}
                 onChange={(event) => updateStatus(insurer, event.target.value)}
                 aria-label={`Application status for ${insurer.name}`}
                 style={{ padding: "7px 9px", minWidth: 112 }}
@@ -159,168 +204,6 @@ export default function InsurersPage() {
       <p className="mt-3 text-xs" style={{ color: C.textFaint, fontFamily: "Inter, sans-serif" }}>
         Active payers appear in new-patient and secondary-insurance dropdowns. Existing patient policies remain unchanged.
       </p>
-
-      {adding && <AddInsurerModal onClose={() => setAdding(false)} onAdd={addInsurer} />}
     </div>
-  );
-}
-
-function AddInsurerModal({ onClose, onAdd }) {
-  const [directory, setDirectory] = useState([]);
-  const [search, setSearch] = useState("");
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [stediId, setStediId] = useState("");
-  const [status, setStatus] = useState("active");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    fetchInsurerDirectoryApi()
-      .then((data) => setDirectory((data.payers || []).filter((payer) => !payer.alreadySelected)))
-      .catch((loadError) => setError(loadError.message))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return directory;
-    return directory.filter((payer) => [
-      payer.displayName,
-      payer.conciseName,
-      payer.primaryPayerId,
-      payer.stediId,
-      ...(payer.aliases || []),
-    ].some((value) => String(value || "").toLowerCase().includes(query)));
-  }, [directory, search]);
-
-  const selected = directory.find((payer) => payer.stediId === stediId);
-  const unavailable = selected && (!selected.directoryActive || selected.eligibilityCheck === "NOT_SUPPORTED");
-
-  const submit = async () => {
-    if (!stediId || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      await onAdd({ stediId, status });
-    } catch (submitError) {
-      setError(submitError.message);
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      title="Add insurance payer"
-      onClose={onClose}
-      footer={
-        <>
-          <Btn variant="outline" onClick={onClose}>Cancel</Btn>
-          <Btn disabled={!stediId || loading || saving} onClick={submit}>
-            {saving ? "Adding..." : "Add payer"}
-          </Btn>
-        </>
-      }
-    >
-      <Field label="Insurance payer" hint="Type a payer name, payer ID or directory ID, then select an option.">
-        <div
-          className="relative"
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setDropdownOpen(false);
-          }}
-        >
-          <Search size={15} color={C.textFaint} className="absolute left-3 top-3 z-10" />
-          <Input
-            autoFocus
-            role="combobox"
-            aria-expanded={dropdownOpen}
-            aria-controls="insurer-directory-options"
-            autoComplete="off"
-            disabled={loading}
-            value={search}
-            onFocus={() => setDropdownOpen(true)}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearch(value);
-              setDropdownOpen(true);
-              if (selected && value !== selected.displayName) setStediId("");
-            }}
-            placeholder={loading ? "Loading payer directory..." : "Search and select a payer..."}
-            style={{ paddingLeft: 34 }}
-          />
-
-          {dropdownOpen && !loading && (
-            <div
-              id="insurer-directory-options"
-              role="listbox"
-              className="absolute left-0 right-0 mt-1.5 overflow-y-auto rounded-xl bg-white z-30"
-              style={{
-                maxHeight: 260,
-                border: `1px solid ${C.borderStrong}`,
-                boxShadow: "0 12px 32px rgba(11,27,51,0.14)",
-              }}
-            >
-              {filtered.length === 0 ? (
-                <div className="p-4 text-center text-xs" style={{ color: C.textFaint }}>
-                  No matching payers found.
-                </div>
-              ) : filtered.map((payer) => (
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={payer.stediId === stediId}
-                  key={payer.stediId}
-                  onClick={() => {
-                    setStediId(payer.stediId);
-                    setSearch(payer.displayName);
-                    setDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-2.5 border-0 border-b last:border-b-0 hover:bg-blue-50 transition-colors"
-                  style={{
-                    background: payer.stediId === stediId ? C.blueSoft2 : "#fff",
-                    borderColor: C.border,
-                    color: C.text,
-                    fontFamily: "Inter, sans-serif",
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="text-[13px] font-semibold">{payer.displayName}</span>
-                    {!payer.directoryActive && (
-                      <span className="text-[10px] uppercase font-bold" style={{ color: C.danger }}>Unavailable</span>
-                    )}
-                  </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: C.textFaint }}>
-                    Payer ID: {payer.primaryPayerId} · Directory ID: {payer.stediId}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </Field>
-
-      <Field label="Application status" hint="Only active payers are offered when a patient policy is added.">
-        <Select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </Select>
-      </Field>
-
-      {selected && (
-        <div className="rounded-xl p-3 text-[12.5px] leading-5"
-          style={{ background: unavailable ? C.dangerSoft : C.blueSoft2, color: unavailable ? C.danger : C.textMute }}>
-          <div className="flex items-center gap-2 font-semibold" style={{ color: unavailable ? C.danger : C.text }}>
-            {unavailable ? <AlertTriangle size={15} /> : <ShieldCheck size={15} />}
-            {selected.displayName}
-          </div>
-          <div>Payer ID: {selected.primaryPayerId} · Eligibility: {eligibilityLabel(selected.eligibilityCheck)}</div>
-          {unavailable && status === "active" && (
-            <div className="mt-1">It can be added, but will show Error until the payer becomes operational.</div>
-          )}
-        </div>
-      )}
-
-      {error && <div className="mt-3 text-xs" style={{ color: C.danger }}>{error}</div>}
-    </Modal>
   );
 }

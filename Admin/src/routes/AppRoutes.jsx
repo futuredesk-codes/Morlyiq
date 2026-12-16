@@ -26,6 +26,7 @@ import AnnouncementsPage from "../pages/AnnouncementsPage.jsx";
 import ReportsPage from "../pages/ReportsPage.jsx";
 import AuditPage from "../pages/AuditPage.jsx";
 import SettingsPage from "../pages/SettingsPage.jsx";
+import WebsitePage from "../pages/WebsitePage.jsx";
 
 function ProtectedRoute({ children }) {
   const location = useLocation();
@@ -118,6 +119,7 @@ export default function AppRoutes() {
           <Route path="/features" element={<AdminViewRoute viewKey="features"><FeaturesPage /></AdminViewRoute>} />
           <Route path="/plans" element={<AdminViewRoute viewKey="plans"><PlansPage /></AdminViewRoute>} />
           <Route path="/leads" element={<AdminViewRoute viewKey="leads"><LeadsPage /></AdminViewRoute>} />
+          <Route path="/website" element={<AdminViewRoute viewKey="website"><WebsitePage /></AdminViewRoute>} />
           <Route path="/insurers" element={<AdminViewRoute viewKey="insurers"><InsurersPage /></AdminViewRoute>} />
           <Route path="/cdt" element={<AdminViewRoute viewKey="cdt"><CdtPage /></AdminViewRoute>} />
           <Route path="/links" element={<AdminViewRoute viewKey="links"><ExternalLinksPage /></AdminViewRoute>} />

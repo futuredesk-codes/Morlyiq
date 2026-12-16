@@ -19,6 +19,7 @@ import reportRoutes from "./reports/reportRoutes.js";
 import dashboardRoutes from "./dashboard/dashboardRoutes.js";
 import searchRoutes from "./search/searchRoutes.js";
 import billingRoutes from "./billing/billingRoutes.js";
+import websiteRoutes from "./website/websiteRoutes.js";
 import { protectAdmin, requireAdminRoles } from "../../middlewares/admin/adminAuth.js";
 
 // All Admin Console (Admin) API routes. Mounted at /api (keeps /api/auth, /api/clients, /api/tickets).
@@ -43,6 +44,7 @@ router.use("/announcements", superAdminOnly, announcementRoutes);
 router.use("/settings", superAdminOnly, settingsRoutes);
 router.use("/tickets", superAdminOnly, ticketRoutes);
 router.use("/billing", superAdminOnly, billingRoutes);
+router.use("/website-management", superAdminOnly, websiteRoutes);
 router.use("/audit-logs", auditRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/reports", reportRoutes);
