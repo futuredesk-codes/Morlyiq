@@ -20,6 +20,7 @@ import { Card } from "../components/common/Card";
 import { Field, Input, Select } from "../components/common/FormControls";
 import { Modal } from "../components/common/Modal";
 import { fetchDentalPayersApi } from "../services/payerService";
+import { fetchCdtCodesApi } from "../services/cdtService";
 import {
   removeSecondaryInsuranceApi,
   saveSecondaryInsuranceApi,
@@ -75,8 +76,10 @@ const findMoneyBenefit = (benefits, category, period) => benefits.find((benefit)
   && numberValue(benefit.amount) !== null
 );
 
-const includesCdtCode = (benefit, code) => {
+const includesCdtCode = (benefit, code, serviceMappings = []) => {
   if (benefit?.service?.system === "CDT" && benefit?.service?.code === code) return true;
+  const fallback = serviceMappings.find((item) => item.cdtCode === code);
+  if (fallback && benefit?.service?.system === "STC" && benefit?.service?.code === fallback.stcCode) return true;
   return (benefit?.messages || []).some((message) => String(message).split(/\s+/).includes(code));
 };
 
@@ -87,8 +90,8 @@ const networkPriority = (network) => ({
   "": 3,
 }[network] ?? 4);
 
-const findCodeBenefit = (benefits, code, category) => benefits
-  .filter((benefit) => benefit.category === category && includesCdtCode(benefit, code))
+const findCodeBenefit = (benefits, code, category, serviceMappings = []) => benefits
+  .filter((benefit) => benefit.category === category && includesCdtCode(benefit, code, serviceMappings))
   .sort((left, right) => networkPriority(left.network) - networkPriority(right.network))[0];
 
 const displayNetwork = (value) => {
@@ -222,6 +225,61 @@ function ClaimRiskAlert({ assessment }) {
   );
 }
 
+function CdtSelectionModal({ selected, saving, onClose, onSave }) {
+  const [codes, setCodes] = useState([]);
+  const [value, setValue] = useState(() => [...new Set(selected || [])]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchCdtCodesApi()
+      .then((rows) => { if (active) setCodes(rows || []); })
+      .catch((reason) => { if (active) setError(reason.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const visible = codes.filter((item) => `${item.code} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <Modal
+      title="Select planned CDT procedures"
+      onClose={onClose}
+      footer={(
+        <>
+          <Btn variant="outline" disabled={saving} onClick={onClose}>Cancel</Btn>
+          <Btn disabled={saving || !value.length} onClick={() => onSave(value)}>{saving ? "Saving..." : "Save procedures"}</Btn>
+        </>
+      )}
+    >
+      <Field label="Active CDT catalogue" hint="Select up to 10 procedures for this patient visit.">
+        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search code or description..." />
+      </Field>
+      {error ? <div className="text-[12px] text-brand-danger">{error}</div> : (
+        <div className="max-h-[360px] overflow-y-auto rounded-[9px] border border-brand-border">
+          {loading ? <div className="p-4 text-[12px] text-textMute">Loading active CDT catalogue...</div> : visible.map((item) => {
+            const checked = value.includes(item.code);
+            return (
+              <label key={item.id} className="flex cursor-pointer items-start gap-2 border-b border-brand-border px-3 py-2.5 last:border-b-0 hover:bg-blueSoft2/40">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={!checked && value.length >= 10}
+                  onChange={() => setValue((current) => checked ? current.filter((code) => code !== item.code) : [...current, item.code])}
+                  className="mt-0.5"
+                />
+                <span className="font-sans text-[12px] text-textMute"><strong className="text-brand-text">{item.code}</strong> — {item.description}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <div className="mt-2 font-sans text-[11px] text-textFaint">{value.length}/10 selected</div>
+    </Modal>
+  );
+}
+
 const buildBenefitSummaries = (patient, verification) => {
   const result = verification?.primary;
   if (!result) return null;
@@ -232,8 +290,8 @@ const buildBenefitSummaries = (patient, verification) => {
   const annualRemaining = numberValue(findMoneyBenefit(benefits, "limitations", "REMAINING")?.amount);
   const codes = [...new Set((patient.codes || []).map((code) => String(code).toUpperCase()).filter(Boolean))];
   const codeSummaries = codes.map((code) => {
-    const coinsurance = findCodeBenefit(benefits, code, "coInsurance");
-    const nonCovered = findCodeBenefit(benefits, code, "nonCovered");
+    const coinsurance = findCodeBenefit(benefits, code, "coInsurance", result.serviceMappings);
+    const nonCovered = findCodeBenefit(benefits, code, "nonCovered", result.serviceMappings);
     const rawPatientShare = numberValue(coinsurance?.percent);
     const patientShare = rawPatientShare === null ? null : (rawPatientShare <= 1 ? rawPatientShare * 100 : rawPatientShare);
     if (nonCovered) return `${code} is reported as not covered`;
@@ -241,7 +299,7 @@ const buildBenefitSummaries = (patient, verification) => {
     return `${code} does not have code-level coverage details`;
   });
   const relevantNetwork = codes
-    .map((code) => findCodeBenefit(benefits, code, "coInsurance")?.network)
+    .map((code) => findCodeBenefit(benefits, code, "coInsurance", result.serviceMappings)?.network)
     .find(Boolean) || result.coverage?.network;
   const payer = patient.payer || result.payer?.name || "the payer";
   const plan = result.coverage?.planName || "dental plan";
@@ -535,12 +593,12 @@ function PolicyResult({ result, requestedCodes = [] }) {
 
   const codes = [...new Set((requestedCodes || []).map((code) => String(code).toUpperCase()).filter(Boolean))];
   const codeRows = codes.map((code) => {
-    const coinsurance = findCodeBenefit(benefits, code, "coInsurance");
-    const nonCovered = findCodeBenefit(benefits, code, "nonCovered");
-    const limitation = findCodeBenefit(benefits, code, "limitations");
-    const deductible = findCodeBenefit(benefits, code, "deductible");
+    const coinsurance = findCodeBenefit(benefits, code, "coInsurance", result.serviceMappings);
+    const nonCovered = findCodeBenefit(benefits, code, "nonCovered", result.serviceMappings);
+    const limitation = findCodeBenefit(benefits, code, "limitations", result.serviceMappings);
+    const deductible = findCodeBenefit(benefits, code, "deductible", result.serviceMappings);
     const authorization = benefits.find((benefit) =>
-      includesCdtCode(benefit, code)
+      includesCdtCode(benefit, code, result.serviceMappings)
       && benefit.authorizationRequired !== null
       && benefit.authorizationRequired !== undefined
       && benefit.authorizationRequired !== ""
@@ -564,7 +622,7 @@ function PolicyResult({ result, requestedCodes = [] }) {
   });
 
   const firstRelevantBenefit = codes
-    .map((code) => findCodeBenefit(benefits, code, "coInsurance") || findCodeBenefit(benefits, code, "statuses"))
+    .map((code) => findCodeBenefit(benefits, code, "coInsurance", result.serviceMappings) || findCodeBenefit(benefits, code, "statuses", result.serviceMappings))
     .find(Boolean);
   const summaryNetwork = firstRelevantBenefit?.network || result.coverage?.network;
   const authorizationValues = benefits
@@ -606,6 +664,12 @@ function PolicyResult({ result, requestedCodes = [] }) {
       <ProblemList title="Payer warnings" items={result.warnings} tone="warn" />
 
       <ClaimRiskAlert assessment={claimRisk} />
+
+      {result.requestMode === "stc_fallback" && (
+        <div className="mt-3 rounded-[9px] border border-brand-border bg-blueSoft2 px-3.5 py-3 font-sans text-[11.5px] text-textMute">
+          This payer rejected CDT-level services, so MorlyIQ repeated the check with the recommended Stedi service type categories. Procedure rows below are category-level eligibility estimates.
+        </div>
+      )}
 
       <div className="mt-5">
         <div className="font-sans text-[13px] font-semibold text-brand-text mb-2.5">Requested CDT breakdown</div>
@@ -664,6 +728,8 @@ export default function PatientEligibilityPage() {
 
   const patient = useMemo(() => patients.find((item) => item.id === patientId), [patientId, patients]);
   const [editingCob, setEditingCob] = useState(false);
+  const [editingCodes, setEditingCodes] = useState(false);
+  const [savingCodes, setSavingCodes] = useState(false);
   const [savingCob, setSavingCob] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [requestError, setRequestError] = useState("");
@@ -702,6 +768,20 @@ export default function PatientEligibilityPage() {
       push(error.message, "danger");
     } finally {
       setSavingCob(false);
+    }
+  }
+
+  async function saveCodes(codes) {
+    setSavingCodes(true);
+    try {
+      const updated = await updatePatientApi(clinicId, patient.id, { codes });
+      replacePatient(updated);
+      setEditingCodes(false);
+      push("Planned CDT procedures updated");
+    } catch (error) {
+      push(error.message, "danger");
+    } finally {
+      setSavingCodes(false);
     }
   }
 
@@ -809,6 +889,19 @@ export default function PatientEligibilityPage() {
 
         <div className="mt-5 p-3.5 border border-brand-border rounded-[9px]">
           <div className="flex justify-between items-center gap-2 flex-wrap">
+            <div>
+              <div className="font-sans text-[13px] font-semibold text-brand-text">Planned CDT procedures</div>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {(patient.codes || []).map((code) => <Badge key={code} text={code} tone="blue" />)}
+                {!patient.codes?.length && <span className="font-sans text-[12px] text-brand-danger">No procedures selected</span>}
+              </div>
+            </div>
+            <Btn size="sm" variant="outline" icon={Pencil} onClick={() => setEditingCodes(true)}>Edit procedures</Btn>
+          </div>
+        </div>
+
+        <div className="mt-5 p-3.5 border border-brand-border rounded-[9px]">
+          <div className="flex justify-between items-center gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <Layers size={15} className="text-navy" />
               <span className="font-sans text-[13px] font-semibold text-brand-text">Coordination of Benefits</span>
@@ -897,6 +990,14 @@ export default function PatientEligibilityPage() {
           saving={savingCob}
           onClose={() => setEditingCob(false)}
           onSave={saveCob}
+        />
+      )}
+      {editingCodes && (
+        <CdtSelectionModal
+          selected={patient.codes}
+          saving={savingCodes}
+          onClose={() => setEditingCodes(false)}
+          onSave={saveCodes}
         />
       )}
     </div>

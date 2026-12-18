@@ -10,6 +10,10 @@ import {
 } from "../../../services/stedi/eligibilityService.js";
 import { notifyClientSafely } from "../../../services/client/notificationService.js";
 import { getSelectableDentalPayersByIds } from "../../../services/stedi/payerDirectoryService.js";
+import {
+  observeCdtCodesFromEligibility,
+  resolveActiveCdtCodes,
+} from "../../../services/cdt/cdtCatalogService.js";
 
 
 const toPatient = (p) => ({
@@ -67,6 +71,7 @@ export const createPatient = async (req, res) => {
   const groupNumber = String(req.body.groupNumber || "").trim();
   const appointmentInput = String(req.body.appointment || "").trim();
   const appointment = appointmentInput ? parseDate(appointmentInput) : null;
+  const cdtSelection = await resolveActiveCdtCodes(req.body.codes);
   const errors = [];
   if (!name) errors.push({ field: "name", message: "Patient name is required" });
   if (!dob) errors.push({ field: "dob", message: "Date of birth is required" });
@@ -74,6 +79,8 @@ export const createPatient = async (req, res) => {
   if (!payerStediId) errors.push({ field: "payerStediId", message: "Insurance payer is required" });
   if (!subscriberId) errors.push({ field: "subscriberId", message: "Subscriber ID / Member ID is required" });
   if (appointmentInput && !appointment) errors.push({ field: "appointment", message: "Enter a valid appointment date and time" });
+  if (!cdtSelection.selected.length) errors.push({ field: "codes", message: "Select at least one CDT procedure for this visit" });
+  else if (cdtSelection.invalid.length) errors.push({ field: "codes", message: `These CDT codes are unavailable: ${cdtSelection.invalid.join(", ")}` });
   let payerRecord = null;
   if (payerStediId) {
     [payerRecord] = await getSelectableDentalPayersByIds([payerStediId]);
@@ -91,6 +98,7 @@ export const createPatient = async (req, res) => {
     subscriberId,
     groupNumber,
     appointment,
+    codes: cdtSelection.selected,
     createdBy: req.user.id,
   });
   logActivity(req.user, "Added patient", name);
@@ -207,6 +215,27 @@ export const updatePatient = async (req, res) => {
   if (!patient) return fail(res, 404, "Patient not found at this clinic", { code: "PATIENT_NOT_FOUND" });
 
   const changes = Object.fromEntries(UPDATABLE.filter((k) => req.body[k] !== undefined).map((k) => [k, req.body[k]]));
+  if (req.body.codes !== undefined) {
+    const cdtSelection = await resolveActiveCdtCodes(req.body.codes);
+    if (!cdtSelection.selected.length) {
+      return invalid(res, [{ field: "codes", message: "Select at least one CDT procedure for this visit" }]);
+    }
+    if (cdtSelection.invalid.length) {
+      return invalid(res, [{ field: "codes", message: `These CDT codes are unavailable: ${cdtSelection.invalid.join(", ")}` }]);
+    }
+    changes.codes = cdtSelection.selected;
+    const previousCodes = (patient.codes || []).map(String).sort().join(",");
+    const nextCodes = [...cdtSelection.selected].sort().join(",");
+    if (previousCodes !== nextCodes) {
+      changes.status = "not_verified";
+      changes.result = null;
+      changes.aiSummary = null;
+      changes.patientSummary = null;
+      changes.aiReviewed = false;
+      changes.claimStatus = "not_submitted";
+      changes.claimSubmittedAt = null;
+    }
+  }
   if (changes.appointment !== undefined) {
     if (changes.appointment === null || changes.appointment === "") {
       changes.appointment = null;
@@ -353,6 +382,17 @@ export const verifyEligibility = async (req, res) => {
     return fail(res, 422, "Primary insurance details are incomplete", { code: "PRIMARY_INSURANCE_INCOMPLETE" });
   }
 
+  const cdtSelection = await resolveActiveCdtCodes(patient.codes);
+  if (!cdtSelection.selected.length) {
+    return fail(res, 422, "Select at least one active CDT procedure before checking eligibility", { code: "CDT_CODE_REQUIRED" });
+  }
+  if (cdtSelection.invalid.length) {
+    return fail(res, 422, "One or more selected CDT procedures are no longer active", {
+      code: "CDT_CODE_INACTIVE",
+      errors: [{ field: "codes", message: `Update these codes: ${cdtSelection.invalid.join(", ")}` }],
+    });
+  }
+
   const includeSecondary = req.body?.includeSecondary !== false;
   const policies = [{
     type: "primary",
@@ -378,6 +418,7 @@ export const verifyEligibility = async (req, res) => {
       policy: value,
       provider,
       policyType: type,
+      cdtEntries: cdtSelection.entries,
     }))
   );
   const policyResults = settled.map((entry, index) => entry.status === "fulfilled"
@@ -389,6 +430,7 @@ export const verifyEligibility = async (req, res) => {
     }));
   const primary = policyResults[0];
   const secondary = policyResults[1] || null;
+  const transactionCount = policyResults.reduce((total, result) => total + (Number(result.transactionCount) || 1), 0);
   const overallStatus = primary.outcome !== "completed"
     ? "failed"
     : secondary && secondary.outcome !== "completed"
@@ -399,7 +441,8 @@ export const verifyEligibility = async (req, res) => {
     primary,
     secondary,
     checkedAt: new Date().toISOString(),
-    transactionCount: policies.length,
+    transactionCount,
+    requestedCodes: cdtSelection.selected,
   };
 
   patient.status = overallStatus;
@@ -416,9 +459,11 @@ export const verifyEligibility = async (req, res) => {
       status: overallStatus,
       primary,
       secondary,
+      requestedCodes: cdtSelection.selected,
       checkedAt: new Date(verification.checkedAt),
     }),
-    Client.findByIdAndUpdate(req.user.tenantId._id, { $inc: { verifications: policies.length } }),
+    Client.findByIdAndUpdate(req.user.tenantId._id, { $inc: { verifications: transactionCount } }),
+    observeCdtCodesFromEligibility(policyResults).catch(() => null),
   ]);
   logActivity(req.user, "Ran eligibility verification", patient.name);
   await notifyClientSafely({

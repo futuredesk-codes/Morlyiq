@@ -11,6 +11,7 @@ const eligibilityCheckSchema = new mongoose.Schema(
     status: { type: String, enum: ["completed", "partial", "failed"], required: true },
     primary: { type: mongoose.Schema.Types.Mixed, required: true },
     secondary: { type: mongoose.Schema.Types.Mixed, default: null },
+    requestedCodes: { type: [String], default: [] },
     checkedAt: { type: Date, required: true },
   },
   { timestamps: true }

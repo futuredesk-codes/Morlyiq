@@ -11,6 +11,7 @@ import { getPlatformSettings } from "../../services/admin/platformSettingsServic
 import { recurringFromPeriod } from "../../services/billing/stripeService.js";
 import { createOnboardingCheckout } from "../../services/billing/onboardingCheckoutService.js";
 import { findValidCoupon, normalizeCouponCode } from "../../services/billing/couponService.js";
+import { notifyAdminSafely } from "../../services/admin/notificationService.js";
 import {
   provisionClientOnboarding,
   removeProvisionedClient,
@@ -68,6 +69,17 @@ export const submitDemoRequest = async (req, res) => {
   if (!body.role) errors.push({ field: "role", message: "Choose your role" });
   if (errors.length) return invalid(res, errors);
   const request = await WebsiteDemoRequest.create(body);
+  await notifyAdminSafely({
+    category: "lead",
+    type: "info",
+    title: "New website demo request",
+    message: `${request.practice} — ${request.name} (${request.email}) requested a demo for ${request.clinics}.`,
+    actionUrl: "/website?tab=demos",
+    audienceRoles: ["Super Admin"],
+    sourceType: "website_demo_request",
+    sourceId: String(request._id),
+    dedupeKey: `website-demo-request:${request._id}:created`,
+  });
   return created(res, "Demo request received", { id: request.id });
 };
 

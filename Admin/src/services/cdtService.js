@@ -8,6 +8,10 @@ const toCdtCode = (entry) => ({
   desc: entry.description ?? entry.desc ?? "",
   pct: Number(entry.defaultCoverage ?? entry.pct ?? 0),
   freq: entry.frequency ?? entry.freq ?? "—",
+  stcCode: entry.stcCode || "",
+  source: entry.source || "manual",
+  status: entry.status || "active",
+  observedCount: Number(entry.observedCount || 0),
   createdAt: entry.createdAt,
   updatedAt: entry.updatedAt,
 });
@@ -38,7 +42,7 @@ async function request(path, options = {}) {
 
 export const fetchCdtCodesApi = () => request("").then((rows) => rows.map(toCdtCode));
 
-export const createCdtCodeApi = ({ code, desc, pct, freq }) =>
+export const createCdtCodeApi = ({ code, desc, pct, freq, stcCode }) =>
   request("", {
     method: "POST",
     body: JSON.stringify({
@@ -46,10 +50,11 @@ export const createCdtCodeApi = ({ code, desc, pct, freq }) =>
       description: desc,
       defaultCoverage: pct,
       frequency: freq,
+      stcCode,
     }),
   }).then(toCdtCode);
 
-export const updateCdtCodeApi = (id, { code, desc, pct, freq }) =>
+export const updateCdtCodeApi = (id, { code, desc, pct, freq, stcCode, status }) =>
   request(`/${id}`, {
     method: "PATCH",
     body: JSON.stringify({
@@ -57,6 +62,8 @@ export const updateCdtCodeApi = (id, { code, desc, pct, freq }) =>
       description: desc,
       defaultCoverage: pct,
       frequency: freq,
+      stcCode,
+      status,
     }),
   }).then(toCdtCode);
 

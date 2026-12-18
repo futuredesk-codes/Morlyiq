@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   CircleDollarSign,
   ClipboardCheck,
-  Clock3,
   ExternalLink,
   FileCheck2,
   FileText,
@@ -124,7 +123,7 @@ function EraMetric({ icon: Icon, label, value, note, tone = "text-brand-blue" })
   );
 }
 
-function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, onOpenPdf }) {
+function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, refreshBusy, onOpenPdf, onRefreshClaim }) {
   const entitlements = tenant?.entitlements || {};
   const eraEnabled = entitlements.era !== false;
   const pdfEnabled = eraEnabled && entitlements.era_pdfs !== false;
@@ -134,11 +133,15 @@ function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, on
     adjustments: result.adjustments + row.adjustmentCents,
   }), { paid: 0, patient: 0, adjustments: 0 });
   const badgeTone = (status) => status === "Paid" ? "success" : status === "Partial" ? "warn" : status === "No payment" ? "neutral" : "danger";
+  const rows = useMemo(() => [
+    ...eras.map((row) => ({ ...row, rowType: "received", sortDate: row.received })),
+    ...pendingClaims.map((row) => ({ ...row, rowType: "pending", sortDate: row.submittedAt })),
+  ].sort((left, right) => new Date(right.sortDate || 0) - new Date(left.sortDate || 0)), [eras, pendingClaims]);
 
   return (
     <div>
       <div className="mb-4 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-        <EraMetric icon={ReceiptText} label="ERAs received" value={eras.length} note="Matched Stedi responses" />
+        <EraMetric icon={ReceiptText} label="ERAs received" value={eras.length} note={`${pendingClaims.length} awaiting Stedi 835`} />
         <EraMetric icon={CircleDollarSign} label="Total paid" value={money(totals.paid)} note="Insurance payments" tone="text-brand-success" />
         <EraMetric icon={WalletCards} label="Patient responsibility" value={money(totals.patient)} note="Estimated patient share" />
         <EraMetric icon={FileCheck2} label="Adjustments" value={money(totals.adjustments)} note="Contractual and payer adjustments" tone="text-brand-warn" />
@@ -173,25 +176,6 @@ function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, on
         </div>
       )}
 
-      {eraEnabled && pendingClaims.length > 0 && (
-        <div className="mb-4 rounded-[11px] border border-blue-200 bg-blueSoft/60 px-4 py-3 font-sans">
-          <div className="flex items-start gap-3">
-            <Clock3 size={17} className="mt-0.5 shrink-0 text-brand-blue" />
-            <div className="min-w-0">
-              <div className="text-[12.5px] font-bold text-brand-text">Waiting for Stedi 835</div>
-              <div className="mt-0.5 text-[11.5px] text-textMute">The claim passed the initial submission step. MorlyIQ is checking for the asynchronous ERA response.</div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {pendingClaims.map((claim) => (
-                  <span key={claim.claimNumber} className="rounded-full border border-brand-border bg-white px-2.5 py-1 font-mono text-[10.5px] text-brand-text">
-                    {claim.claimNumber}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {eraEnabled && !error && sync.failedReports > 0 && (
         <div className="mb-4 flex items-start gap-3 rounded-[11px] border border-amber-200 bg-warnSoft px-4 py-3 font-sans">
           <AlertTriangle size={17} className="mt-0.5 shrink-0 text-brand-warn" />
@@ -202,8 +186,8 @@ function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, on
       <Card noPad className="overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-brand-border px-4 py-3">
           <div>
-            <div className="font-sans text-[13px] font-bold text-brand-text">Electronic remittance advice</div>
-            <div className="mt-0.5 font-sans text-[10.5px] text-textMute">Clinic-matched payment details from Stedi 835 responses</div>
+            <div className="font-sans text-[13px] font-bold text-brand-text">Claim remittance status</div>
+            <div className="mt-0.5 font-sans text-[10.5px] text-textMute">Submitted claims stay visible while MorlyIQ waits for and matches their Stedi 835 responses.</div>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -213,7 +197,7 @@ function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, on
                 <th className="p-3.5 text-left">ERA / Claim</th>
                 <th className="p-3.5 text-left">Patient</th>
                 <th className="p-3.5 text-left">Payer</th>
-                <th className="p-3.5 text-left">Received</th>
+                <th className="p-3.5 text-left">Submitted / received</th>
                 <th className="p-3.5 text-right">Billed</th>
                 <th className="p-3.5 text-right">Paid</th>
                 <th className="p-3.5 text-right">Patient share</th>
@@ -223,22 +207,34 @@ function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, on
               </tr>
             </thead>
             <tbody>
-              {!loading && eras.map((row) => (
-                <tr key={row.id} className="border-t border-brand-border hover:bg-slate-50/70">
+              {rows.map((row) => {
+                const pending = row.rowType === "pending";
+                const displayDate = pending ? row.submittedAt : row.received;
+                return (
+                <tr key={row.id} className={`border-t border-brand-border hover:bg-slate-50/70 ${pending ? "bg-blueSoft/20" : ""}`}>
                   <td className="p-3.5">
-                    <div className="max-w-[180px] truncate font-mono text-[11px] font-semibold text-brand-text" title={row.transactionId}>{row.eraReference || row.transactionId}</div>
+                    <div className={`max-w-[180px] truncate text-[11px] font-semibold ${pending ? "font-sans text-brand-blue" : "font-mono text-brand-text"}`} title={row.transactionId}>
+                      {pending ? "Awaiting ERA" : (row.eraReference || row.transactionId)}
+                    </div>
                     <div className="mt-1 font-mono text-[10px] text-textFaint">{row.claimNumber}</div>
                   </td>
-                  <td className="p-3.5 font-semibold text-brand-text">{row.patient}</td>
-                  <td className="p-3.5 text-textMute">{payerName(row.payer)}</td>
-                  <td className="p-3.5 text-textMute">{row.received ? new Date(row.received).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
+                  <td className="p-3.5 font-semibold text-brand-text">{row.patient || "—"}</td>
+                  <td className="p-3.5 text-textMute">{payerName(row.payer) || "—"}</td>
+                  <td className="p-3.5 text-textMute">
+                    <div>{displayDate ? new Date(displayDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</div>
+                    <div className="mt-1 text-[10px] text-textFaint">{pending ? "Submitted" : "ERA received"}</div>
+                  </td>
                   <td className="p-3.5 text-right font-mono">{money(row.billedCents)}</td>
-                  <td className="p-3.5 text-right font-mono font-semibold text-brand-success">{money(row.paidCents)}</td>
-                  <td className="p-3.5 text-right font-mono">{money(row.patientResponsibilityCents)}</td>
-                  <td className="p-3.5 text-right font-mono text-textMute">{money(row.adjustmentCents)}</td>
-                  <td className="p-3.5"><Badge tone={badgeTone(row.status)}>{row.status}</Badge></td>
+                  <td className="p-3.5 text-right font-mono font-semibold text-brand-success">{pending ? "—" : money(row.paidCents)}</td>
+                  <td className="p-3.5 text-right font-mono">{pending ? "—" : money(row.patientResponsibilityCents)}</td>
+                  <td className="p-3.5 text-right font-mono text-textMute">{pending ? "—" : money(row.adjustmentCents)}</td>
+                  <td className="p-3.5">{pending ? <Badge tone="blue">Awaiting 835</Badge> : <Badge tone={badgeTone(row.status)}>{row.status}</Badge>}</td>
                   <td className="p-3.5 text-right">
-                    {!eraEnabled ? (
+                    {pending ? (
+                      <Btn size="sm" variant="outline" icon={RefreshCw} disabled={loading || refreshBusy === row.claimNumber} onClick={() => onRefreshClaim(row)}>
+                        {refreshBusy === row.claimNumber ? "Checking…" : "Check ERA"}
+                      </Btn>
+                    ) : !eraEnabled ? (
                       <span className="inline-flex max-w-[160px] items-center justify-end gap-1.5 text-left text-[10.5px] leading-tight text-textFaint"><LockKeyhole size={13} className="shrink-0" /> ERA not on your plan</span>
                     ) : !pdfEnabled ? (
                       <span className="inline-flex max-w-[160px] items-center justify-end gap-1.5 text-left text-[10.5px] leading-tight text-textFaint"><LockKeyhole size={13} className="shrink-0" /> ERA PDF not on your plan</span>
@@ -249,15 +245,12 @@ function EraTab({ tenant, eras, pendingClaims, sync, loading, error, pdfBusy, on
                     )}
                   </td>
                 </tr>
-              ))}
+              );})}
             </tbody>
           </table>
-          {loading && <div className="py-12 text-center font-sans text-[13px] text-textMute">Loading Stedi ERAs…</div>}
-          {!loading && eraEnabled && !error && eras.length === 0 && pendingClaims.length === 0 && (
+          {loading && rows.length === 0 && <div className="py-12 text-center font-sans text-[13px] text-textMute">Loading Stedi ERAs…</div>}
+          {!loading && eraEnabled && !error && rows.length === 0 && (
             <EmptyState icon={ReceiptText} text="No ERA found yet. Create, validate and submit a claim to begin." />
-          )}
-          {!loading && eraEnabled && !error && eras.length === 0 && pendingClaims.length > 0 && (
-            <EmptyState icon={Clock3} text="Claim accepted; waiting for Stedi to generate the 835 ERA." />
           )}
           {!eraEnabled && <EmptyState icon={LockKeyhole} text="ERA records are unavailable on the current plan." />}
         </div>
@@ -487,6 +480,7 @@ export default function ClaimsPage() {
   const [eraLoading, setEraLoading] = useState(false);
   const [eraError, setEraError] = useState("");
   const [pdfBusy, setPdfBusy] = useState("");
+  const [eraRefreshClaim, setEraRefreshClaim] = useState("");
   const openedPatient = useRef("");
   const erasLoadedForClinic = useRef("");
   const erasRequestForClinic = useRef("");
@@ -509,8 +503,8 @@ export default function ClaimsPage() {
   };
 
   const refreshEras = async ({ notify = false } = {}) => {
-    if (!clinicId || tenant?.entitlements?.era === false) return;
-    if (erasRequestForClinic.current === clinicId) return;
+    if (!clinicId || tenant?.entitlements?.era === false) return null;
+    if (erasRequestForClinic.current === clinicId) return null;
     erasRequestForClinic.current = clinicId;
     setEraLoading(true);
     setEraError("");
@@ -526,13 +520,29 @@ export default function ClaimsPage() {
       });
       erasLoadedForClinic.current = clinicId;
       if (notify) push("Stedi ERAs refreshed");
+      return result;
     } catch (error) {
-      setEras([]);
       setEraError(error.message);
       if (notify) push(error.message, "danger");
+      return null;
     } finally {
       if (erasRequestForClinic.current === clinicId) erasRequestForClinic.current = "";
       setEraLoading(false);
+    }
+  };
+
+  const refreshClaimEra = async (claim) => {
+    setEraRefreshClaim(claim.claimNumber);
+    try {
+      const result = await refreshEras();
+      if (!result) return;
+      const matched = (result.eras || []).some((row) => row.claimNumber === claim.claimNumber);
+      push(
+        matched ? `ERA received for ${claim.claimNumber}` : `${claim.claimNumber} is still waiting for Stedi 835`,
+        matched ? "success" : "warn"
+      );
+    } finally {
+      setEraRefreshClaim("");
     }
   };
 
@@ -564,6 +574,7 @@ export default function ClaimsPage() {
     setPendingEras([]);
     setEraSync({ mode: "test", transactionCount: 0, failedReports: 0, syncedAt: null });
     setEraError("");
+    setEraRefreshClaim("");
     erasLoadedForClinic.current = "";
     erasRequestForClinic.current = "";
   }, [clinicId]);
@@ -718,7 +729,9 @@ export default function ClaimsPage() {
           loading={eraLoading}
           error={eraError}
           pdfBusy={pdfBusy}
+          refreshBusy={eraRefreshClaim}
           onOpenPdf={openStediEraPdf}
+          onRefreshClaim={refreshClaimEra}
         />
       )}
 

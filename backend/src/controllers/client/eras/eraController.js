@@ -148,7 +148,7 @@ export const listEras = async (req, res) => {
   try {
     const mode = getEraMode();
     const claims = await Claim.find({ ...scope(req), environment: mode })
-      .select("claimNumber patient patientId payer status submittedAt stedi.submissionDataSource")
+      .select("claimNumber patient patientId payer serviceLines totalChargeCents status submittedAt stedi.submissionDataSource")
       .lean();
     if (!claims.length) {
       return ok(res, "No clinic claims are available for ERA matching", {
@@ -170,7 +170,13 @@ export const listEras = async (req, res) => {
       .filter((claim) => claim.status === "stedi_accepted"
         && !matchedNumbers.has(key(claim.claimNumber)))
       .map((claim) => ({
+        id: `pending:${claim.claimNumber}`,
         claimNumber: claim.claimNumber,
+        patient: claim.patient?.fullName || "",
+        patientId: String(claim.patientId),
+        payer: claim.payer?.name || "",
+        billedCents: Number(claim.totalChargeCents) || 0,
+        serviceCodes: (claim.serviceLines || []).map((line) => clean(line.code)).filter(Boolean),
         submittedAt: claim.submittedAt,
         status: "awaiting_835",
         submissionDataSource: claim.stedi?.submissionDataSource || "application",

@@ -9,6 +9,7 @@ import { EmptyState, SectionHeader } from "../components/common/Feedback";
 import { Modal } from "../components/common/Modal";
 import { PatientImportModal } from "../components/patients/PatientImportModal";
 import { fetchDentalPayersApi } from "../services/payerService";
+import { fetchCdtCodesApi } from "../services/cdtService";
 import { byAppointment, createPatientApi, importPatientsApi } from "../services/patientService";
 import { useApp } from "../store/useApp";
 import { usePatients } from "../store/usePatients";
@@ -53,7 +54,12 @@ function AddPatientModal({ saving, onClose, onAdd }) {
   const [subscriberId, setSubscriberId] = useState("");
   const [groupNumber, setGroupNumber] = useState("");
   const [appointment, setAppointment] = useState("");
-  const valid = name.trim() && dob && payerStediId && subscriberId.trim();
+  const [cdtCodes, setCdtCodes] = useState([]);
+  const [selectedCodes, setSelectedCodes] = useState([]);
+  const [cdtQuery, setCdtQuery] = useState("");
+  const [cdtLoading, setCdtLoading] = useState(true);
+  const [cdtError, setCdtError] = useState("");
+  const valid = name.trim() && dob && payerStediId && subscriberId.trim() && selectedCodes.length;
   const today = new Date();
   const maxDob = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
@@ -73,6 +79,21 @@ function AddPatientModal({ saving, onClose, onAdd }) {
       });
     return () => { active = false; };
   }, [payerReload]);
+
+  useEffect(() => {
+    let active = true;
+    setCdtLoading(true);
+    setCdtError("");
+    fetchCdtCodesApi()
+      .then((rows) => {
+        if (!active) return;
+        setCdtCodes(rows || []);
+        if (rows?.some((row) => row.code === "D0120")) setSelectedCodes(["D0120"]);
+      })
+      .catch((error) => { if (active) setCdtError(error.message); })
+      .finally(() => { if (active) setCdtLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const filteredPayers = useMemo(() => {
     const query = payerQuery.trim().toLowerCase();
@@ -104,6 +125,7 @@ function AddPatientModal({ saving, onClose, onAdd }) {
               subscriberId: subscriberId.trim(),
               groupNumber: groupNumber.trim(),
               appointment: appointment ? new Date(appointment).toISOString() : null,
+              codes: selectedCodes,
             })}
           >
             {saving ? "Adding..." : "Add patient"}
@@ -180,6 +202,40 @@ function AddPatientModal({ saving, onClose, onAdd }) {
           value={appointment}
           onChange={(e) => setAppointment(e.target.value)}
         />
+      </Field>
+      <Field label="Planned CDT procedures *" hint="Select up to 10 active procedures. These are checked with the payer for this visit.">
+        <Input
+          value={cdtQuery}
+          onChange={(event) => setCdtQuery(event.target.value)}
+          placeholder="Search CDT code or description..."
+          disabled={cdtLoading}
+        />
+        {cdtError ? (
+          <div className="mt-2 text-[11.5px] text-brand-danger">{cdtError}</div>
+        ) : (
+          <div className="mt-2 max-h-44 overflow-y-auto rounded-[9px] border border-brand-border bg-white">
+            {cdtLoading ? (
+              <div className="p-3 text-[12px] text-textMute">Loading active CDT catalogue...</div>
+            ) : cdtCodes
+              .filter((item) => `${item.code} ${item.description}`.toLowerCase().includes(cdtQuery.trim().toLowerCase()))
+              .map((item) => {
+                const checked = selectedCodes.includes(item.code);
+                return (
+                  <label key={item.id} className="flex cursor-pointer items-start gap-2 border-b border-brand-border px-3 py-2.5 last:border-b-0 hover:bg-blueSoft2/40">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={checked}
+                      disabled={!checked && selectedCodes.length >= 10}
+                      onChange={() => setSelectedCodes((current) => checked ? current.filter((code) => code !== item.code) : [...current, item.code])}
+                    />
+                    <span className="font-sans text-[12px] text-textMute"><strong className="text-brand-text">{item.code}</strong> — {item.description}</span>
+                  </label>
+                );
+              })}
+          </div>
+        )}
+        <div className="mt-1 text-[11px] text-textFaint">{selectedCodes.length}/10 selected</div>
       </Field>
     </Modal>
   );

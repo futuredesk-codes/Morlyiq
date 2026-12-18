@@ -26,6 +26,11 @@ const cdtCodeSchema = new mongoose.Schema(
       default: "—",
       trim: true,
     },
+    stcCode: { type: String, default: "", trim: true, match: [/^$|^\d{1,3}$/, "STC must contain 1 to 3 digits"] },
+    source: { type: String, enum: ["manual", "imported", "stedi_observed"], default: "manual", index: true },
+    status: { type: String, enum: ["active", "pending_review", "inactive"], default: "active", index: true },
+    observedCount: { type: Number, default: 0, min: 0 },
+    lastObservedAt: { type: Date, default: null },
   },
   { timestamps: true, collection: "cdtcodes" }
 );

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import mongoose from "mongoose";
 import { CdtCode } from "../../models/admin/CdtCode.js";
+import { recommendedStcForCdt } from "../../services/cdt/cdtCatalogService.js";
 
 const frequency = "2x / 12 mo";
 
@@ -54,7 +55,14 @@ await mongoose.connect(process.env.MONGODB_URI);
 const operations = defaults.map((entry) => ({
   updateOne: {
     filter: { code: entry.code },
-    update: { $set: entry },
+    update: {
+      $set: {
+        ...entry,
+        stcCode: recommendedStcForCdt(entry.code),
+        source: "manual",
+        status: "active",
+      },
+    },
     upsert: true,
   },
 }));

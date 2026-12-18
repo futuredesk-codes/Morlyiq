@@ -1,5 +1,6 @@
 import { STEDI_TEST_ELIGIBILITY_FIXTURE } from "../../config/stediTestEligibilityFixture.js";
 import { getStediApiKey } from "../../config/stediRuntime.js";
+import { recommendedStcForCdt } from "../cdt/cdtCatalogService.js";
 
 const DEFAULT_ELIGIBILITY_URL = "https://healthcare.us.stedi.com/2026-06-01/eligibility-check";
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -28,13 +29,19 @@ const patientName = (fullName) => {
 
 const personName = (fullName) => ({ person: patientName(fullName) });
 
-const policyServices = (patient) => {
+export const policyServices = (patient, cdtEntries = [], mode = "cdt") => {
   const cdtCodes = (patient.codes || [])
     .map((code) => clean(code).toUpperCase())
     .filter((code) => /^D\d{4}$/.test(code))
     .slice(0, 10)
     .map((value) => ({ system: "CDT", value }));
-  return [{ system: "STC", value: "35" }, ...cdtCodes];
+  if (mode !== "stc_fallback") return [{ system: "STC", value: "35" }, ...cdtCodes];
+
+  const mappedByCode = new Map(cdtEntries.map((entry) => [clean(entry.code).toUpperCase(), clean(entry.stcCode)]));
+  const mapped = [...new Set(cdtCodes
+    .map(({ value }) => mappedByCode.get(value) || recommendedStcForCdt(value))
+    .filter((value) => /^\d{1,3}$/.test(value) && value !== "35"))];
+  return [{ system: "STC", value: "35" }, ...mapped.map((value) => ({ system: "STC", value }))];
 };
 
 export const usesTestEligibilityFixture = () => enabled(process.env.STEDI_ELIGIBILITY_MOCK_ENABLED);
@@ -47,7 +54,7 @@ const matchesTestEligibilityFixture = (patient, policy) => {
     && clean(policy.tradingPartnerServiceId) === fixture.payer.id;
 };
 
-export const buildEligibilityPayload = ({ patient, policy, provider, policyType }) => {
+export const buildEligibilityPayload = ({ patient, policy, provider, policyType, cdtEntries = [], serviceMode = "cdt" }) => {
   if (usesTestEligibilityFixture() && policyType === "primary" && matchesTestEligibilityFixture(patient, policy)) {
     const fixture = STEDI_TEST_ELIGIBILITY_FIXTURE;
     return {
@@ -80,7 +87,7 @@ export const buildEligibilityPayload = ({ patient, policy, provider, policyType 
     subscriber: {
       memberId: clean(policy.subscriberId),
     },
-    encounter: { services: policyServices(patient) },
+    encounter: { services: policyServices(patient, cdtEntries, serviceMode) },
   };
 
   // Primary policies predate relationship capture and are treated as self.
@@ -269,11 +276,49 @@ export const failedPolicyResult = ({ policy, policyType, error }) => ({
   benefitsTruncated: false,
   errors: [{ code: error?.code || "STEDI_ELIGIBILITY_ERROR", message: error?.message || "Eligibility check failed" }],
   warnings: [],
+  requestMode: "cdt",
+  transactionCount: 1,
   checkedAt: new Date().toISOString(),
 });
 
-export const runPolicyEligibility = async ({ patient, policy, provider, policyType }) => {
-  const payload = buildEligibilityPayload({ patient, policy, provider, policyType });
-  const response = await sendRequest(payload);
-  return normalizeEligibilityResponse({ response, policy, policyType });
+const SERVICE_REJECTION = /(service|procedure|cdt|stc|service type|unsupported|not supported|invalid code)/i;
+const canUseMappedFallback = (patient, cdtEntries) => policyServices(patient, cdtEntries, "stc_fallback").length > 1;
+const serviceMappings = (patient, cdtEntries) => {
+  const mappedByCode = new Map(cdtEntries.map((entry) => [clean(entry.code).toUpperCase(), clean(entry.stcCode)]));
+  return [...new Set((patient.codes || []).map((code) => clean(code).toUpperCase()).filter((code) => /^D\d{4}$/.test(code)))]
+    .map((cdtCode) => ({ cdtCode, stcCode: mappedByCode.get(cdtCode) || recommendedStcForCdt(cdtCode) }))
+    .filter((item) => item.stcCode);
+};
+const resultRejectsServices = (result) => result.outcome !== "completed"
+  && result.errors.some((error) => SERVICE_REJECTION.test(`${error.code} ${error.message}`));
+
+export const runPolicyEligibility = async ({ patient, policy, provider, policyType, cdtEntries = [] }) => {
+  const initialPayload = buildEligibilityPayload({ patient, policy, provider, policyType, cdtEntries, serviceMode: "cdt" });
+  let response;
+  try {
+    response = await sendRequest(initialPayload);
+  } catch (error) {
+    if (!SERVICE_REJECTION.test(error?.message || "") || !canUseMappedFallback(patient, cdtEntries)) throw error;
+    const fallbackPayload = buildEligibilityPayload({ patient, policy, provider, policyType, cdtEntries, serviceMode: "stc_fallback" });
+    const fallbackResponse = await sendRequest(fallbackPayload);
+    return {
+      ...normalizeEligibilityResponse({ response: fallbackResponse, policy, policyType }),
+      requestMode: "stc_fallback",
+      serviceMappings: serviceMappings(patient, cdtEntries),
+      transactionCount: 2,
+    };
+  }
+
+  const initialResult = normalizeEligibilityResponse({ response, policy, policyType });
+  if (!resultRejectsServices(initialResult) || !canUseMappedFallback(patient, cdtEntries)) {
+    return { ...initialResult, requestMode: "cdt", transactionCount: 1 };
+  }
+  const fallbackPayload = buildEligibilityPayload({ patient, policy, provider, policyType, cdtEntries, serviceMode: "stc_fallback" });
+  const fallbackResponse = await sendRequest(fallbackPayload);
+  return {
+    ...normalizeEligibilityResponse({ response: fallbackResponse, policy, policyType }),
+    requestMode: "stc_fallback",
+    serviceMappings: serviceMappings(patient, cdtEntries),
+    transactionCount: 2,
+  };
 };

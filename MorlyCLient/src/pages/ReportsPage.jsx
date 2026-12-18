@@ -48,13 +48,6 @@ const inSelectedPeriod = (patient, period, now) => {
 
 const percent = (value, total) => (total > 0 ? Math.round((value / total) * 100) : 0);
 
-const money = (value, decimals = 0) => new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: decimals,
-  maximumFractionDigits: decimals,
-}).format(value);
-
 const normalizedNetwork = (result) => {
   const benefitNetwork = safeArray(result?.benefits)
     .map((benefit) => String(benefit?.network || "").toUpperCase())
@@ -375,12 +368,21 @@ export default function ReportsPage() {
     const errors = policies.reduce((sum, result) => sum + safeArray(result?.errors).length, 0);
     const cobPatients = filtered.filter((patient) => patient.cob).length;
     const submittedClaims = filtered.filter((patient) => patient.claimStatus === "submitted").length;
-
-    const priced = filtered.filter((patient) => safeArray(patient?.result?.cdtResults).length > 0);
-    const revenueConfirmed = priced.reduce((total, patient) =>
-      total + safeArray(patient.result.cdtResults).reduce((sum, row) => sum + (Number(row.insPay) || 0), 0), 0) / 100;
-    const patientResponsibility = priced.reduce((total, patient) =>
-      total + safeArray(patient.result.cdtResults).reduce((sum, row) => sum + (Number(row.ptPay) || 0), 0), 0) / 100;
+    const benefitAlerts = filtered.reduce((totals, patient) => {
+      const patientBenefits = [patient?.result?.primary, patient?.result?.secondary]
+        .filter(Boolean)
+        .flatMap((result) => safeArray(result.benefits));
+      const categoryOf = (benefit) => String(benefit?.category || "").toLowerCase();
+      const authorizationRequired = (value) => value === true
+        || ["YES", "Y", "TRUE", "1"].includes(String(value || "").trim().toUpperCase());
+      if (patientBenefits.some((benefit) => authorizationRequired(benefit.authorizationRequired))) totals.priorAuthorization += 1;
+      if (patientBenefits.some((benefit) => categoryOf(benefit).includes("limitation") || benefit.quantity !== undefined && benefit.quantity !== null && benefit.quantity !== "")) totals.limitations += 1;
+      if (patientBenefits.some((benefit) => categoryOf(benefit).includes("noncovered"))) totals.nonCovered += 1;
+      if (patientBenefits.some((benefit) => categoryOf(benefit).includes("limitation")
+        && String(benefit.timePeriod || "").toUpperCase() === "REMAINING"
+        && Number(benefit.amount) === 0)) totals.exhausted += 1;
+      return totals;
+    }, { priorAuthorization: 0, limitations: 0, nonCovered: 0, exhausted: 0 });
 
     return {
       total: filtered.length,
@@ -399,9 +401,7 @@ export default function ReportsPage() {
       errors,
       cobPatients,
       submittedClaims,
-      pricedCount: priced.length,
-      revenueConfirmed,
-      averagePatientResponsibility: priced.length ? patientResponsibility / priced.length : null,
+      benefitAlerts,
     };
   }, [patients, clinicId, period, cdtCatalogue]);
 
@@ -419,6 +419,10 @@ export default function ReportsPage() {
       ["Claim risk", "Low", "Patients", report.risks.low],
       ["Workflow", "Claims", "Submitted", report.submittedClaims],
       ["Workflow", "COB", "Patients with secondary insurance", report.cobPatients],
+      ["Benefit alerts", "Prior authorization", "Patients", report.benefitAlerts.priorAuthorization],
+      ["Benefit alerts", "Frequency or quantity limits", "Patients", report.benefitAlerts.limitations],
+      ["Benefit alerts", "Non-covered services", "Patients", report.benefitAlerts.nonCovered],
+      ["Benefit alerts", "Exhausted benefits", "Patients", report.benefitAlerts.exhausted],
     ];
     const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -500,18 +504,14 @@ export default function ReportsPage() {
         </Card>
 
         <Card className="p-3.5 h-full min-w-0 overflow-hidden">
-          <div className="font-sans text-[13.5px] font-bold text-brand-text mb-3">Financial estimates</div>
-          {report.pricedCount ? (
-            <div className="space-y-4">
-              <div><div className="font-sans text-[11px] uppercase font-bold text-textMute">Revenue confirmed</div><div className="font-sans text-[23px] font-bold text-brand-success mt-1">{money(report.revenueConfirmed)}</div></div>
-              <div><div className="font-sans text-[11px] uppercase font-bold text-textMute">Avg. patient responsibility</div><div className="font-sans text-[20px] font-bold text-brand-text mt-1">{money(report.averagePatientResponsibility, 2)}</div></div>
-              <div className="font-sans text-[10.5px] text-textFaint">Based on {report.pricedCount} verification result{report.pricedCount === 1 ? "" : "s"} containing fee estimates.</div>
-            </div>
-          ) : (
-            <div className="rounded-[9px] border border-dashed border-brand-border px-3 py-4 font-sans text-[10.5px] text-textMute leading-[1.5]">
-              Pricing estimates are unavailable. Standard Stedi eligibility responses return coverage and benefits, not the clinic&apos;s contracted procedure fees.
-            </div>
-          )}
+          <div className="font-sans text-[13.5px] font-bold text-brand-text">Benefit alerts</div>
+          <div className="mb-3 mt-0.5 font-sans text-[10.5px] text-textMute">Patient-level signals returned in eligibility benefits</div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[8px] bg-warnSoft p-2.5"><div className="font-sans text-[17px] font-bold text-brand-warn">{report.benefitAlerts.priorAuthorization}</div><div className="mt-0.5 font-sans text-[9.5px] leading-[1.35] text-textMute">Prior authorization</div></div>
+            <div className="rounded-[8px] bg-blueSoft2 p-2.5"><div className="font-sans text-[17px] font-bold text-navy">{report.benefitAlerts.limitations}</div><div className="mt-0.5 font-sans text-[9.5px] leading-[1.35] text-textMute">Frequency / quantity limits</div></div>
+            <div className="rounded-[8px] bg-dangerSoft p-2.5"><div className="font-sans text-[17px] font-bold text-brand-danger">{report.benefitAlerts.nonCovered}</div><div className="mt-0.5 font-sans text-[9.5px] leading-[1.35] text-textMute">Non-covered services</div></div>
+            <div className="rounded-[8px] bg-[#F4F7FD] p-2.5"><div className="font-sans text-[17px] font-bold text-brand-text">{report.benefitAlerts.exhausted}</div><div className="mt-0.5 font-sans text-[9.5px] leading-[1.35] text-textMute">Exhausted benefits</div></div>
+          </div>
         </Card>
       </div>
 
